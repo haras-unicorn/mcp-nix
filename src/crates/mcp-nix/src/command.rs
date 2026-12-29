@@ -30,6 +30,53 @@ pub struct RunOptions {
   pub show_trace: bool,
 }
 
+/// Prepare a command, optionally wrapped in a bubblewrap sandbox, without
+/// running it and without Nix. The caller starts, watches and stops it.
+///
+/// The command gets [`RunOptions::args`]. When sandboxed it runs with a clean
+/// environment: only [`BASE_ENV`] plus the variables in [`RunOptions::env`].
+/// When [`RunOptions::sandbox`] is `None` it is **not sandboxed**, and it
+/// inherits the environment of the caller with [`RunOptions::env`] on top.
+/// [`RunOptions::cwd`] is used as given.
+///
+/// The standard streams are not set, so a spawned child inherits them. A
+/// caller that speaks a protocol over them has to set them.
+///
+/// To put another program in front, build a new [`Command`] from
+/// [`Command::get_program`] and [`Command::get_args`], and carry over
+/// [`Command::get_current_dir`] and [`Command::get_envs`].
+///
+/// # Errors
+///
+/// A command that starts with a dash, or that
+/// [`RunOptions::allowed_commands`] does not allow, is refused. It is also an
+/// error when bubblewrap is needed and not found.
+///
+/// ```no_run
+/// use std::process::Stdio;
+///
+/// use mcp_nix::{
+///   DEFAULT_SANDBOX_ARGS, RunOptions, parse_sandbox_args, sandbox_command,
+/// };
+///
+/// let options = RunOptions {
+///   sandbox: parse_sandbox_args(DEFAULT_SANDBOX_ARGS),
+///   ..RunOptions::default()
+/// };
+/// let mut command = sandbox_command("/usr/bin/yes", &options)?;
+///
+/// let mut child = command.stdout(Stdio::null()).spawn()?;
+/// child.kill()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn sandbox_command(
+  command: &str,
+  options: &RunOptions,
+) -> Result<Command, SandboxError> {
+  check_command(command, &options.allowed_commands)?;
+  prepare_command(command, &options.args, options, &[])
+}
+
 /// Run a program from a built nix package, optionally wrapped in a bubblewrap
 /// sandbox, and return its standard output.
 ///
@@ -37,34 +84,72 @@ pub struct RunOptions {
 /// plus the variables in [`RunOptions::env`]. When unsandboxed it inherits the
 /// environment of the server, with the variables in [`RunOptions::env`] applied
 /// on top.
+///
+/// A program that [`RunOptions::allowed_commands`] does not allow is refused.
 pub fn run_program(
   store_path: &str,
   program: &str,
   options: &RunOptions,
 ) -> Result<String, SandboxError> {
   let bin = format!("{store_path}/bin/{program}");
-  run_sandboxed(&bin, &options.args, options)
+  let process = sandbox_command(&bin, options)?;
+  run_command(process, options, &bin)
 }
 
-/// Run an arbitrary command, optionally wrapped in a bubblewrap sandbox, and
-/// return its standard output.
+/// The command that runs `command` with `args`, wrapped in the configured
+/// sandbox. When unsandboxed, `extra_env` and [`RunOptions::env`] are set on
+/// top of the inherited environment.
 ///
-/// When sandboxed the command runs with a clean environment: only [`BASE_ENV`]
-/// plus the variables in [`RunOptions::env`]. When unsandboxed it inherits the
-/// environment of the server, with the variables in [`RunOptions::env`] applied
-/// on top.
-pub fn run_sandboxed(
+/// It checks nothing, so what comes from a caller of the library has to go
+/// through [`check_command`] first.
+pub(crate) fn prepare_command(
   command: &str,
   args: &[String],
   options: &RunOptions,
+  extra_env: &[(String, String)],
+) -> Result<Command, SandboxError> {
+  let argv = sandboxed_argv(command, args, options, extra_env)?;
+  let Some((executable, arguments)) = argv.split_first() else {
+    return Err(SandboxError::EmptyCommand);
+  };
+
+  let mut process = Command::new(executable);
+  process.args(arguments);
+  if let Some(cwd) = &options.cwd {
+    process.current_dir(cwd);
+  }
+  if options.sandbox.is_none() {
+    process.envs(merged_env(extra_env, options, false));
+  }
+  Ok(process)
+}
+
+/// Run a prepared command to its end and return its standard output. `program`
+/// is what errors call it.
+pub(crate) fn run_command(
+  mut process: Command,
+  options: &RunOptions,
+  program: &str,
 ) -> Result<String, SandboxError> {
-  let argv = sandboxed_argv(command, args, options, &[])?;
-  let overlay: Vec<(String, String)> = options
-    .env
-    .iter()
-    .map(|(key, value)| (key.clone(), value.clone()))
-    .collect();
-  run_command_argv(&argv, options, &overlay, command)
+  let output = process.output().map_err(|source| {
+    if options.sandbox.is_some() {
+      SandboxError::SandboxSpawn { source }
+    } else {
+      SandboxError::Spawn {
+        program: program.to_string(),
+        source,
+      }
+    }
+  })?;
+
+  if !output.status.success() {
+    return Err(SandboxError::Failed {
+      program: program.to_string(),
+      stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    });
+  }
+
+  Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 /// Build the argument vector for running `command` with `args`, wrapped in the
@@ -78,7 +163,7 @@ pub fn run_sandboxed(
 /// environment arguments in order, so a `--setenv` in the sandbox arguments would
 /// otherwise be wiped by it. When it is `None`, the command and its arguments
 /// are returned directly.
-pub fn sandboxed_argv(
+fn sandboxed_argv(
   command: &str,
   args: &[String],
   options: &RunOptions,
@@ -111,54 +196,28 @@ pub fn sandboxed_argv(
   }
 }
 
-/// Run the given argument vector, optionally wrapped in a bubblewrap sandbox,
-/// and return its standard output.
+/// Refuse a command that the allow list does not have, or that the sandbox
+/// would not take for a command.
 ///
-/// When sandboxed the environment is controlled by the `--clearenv`/`--setenv`
-/// arguments in `argv`. When unsandboxed the command inherits the environment
-/// of the server, with `overlay` applied on top.
-pub fn run_command_argv(
-  argv: &[String],
-  options: &RunOptions,
-  overlay: &[(String, String)],
-  program: &str,
-) -> Result<String, SandboxError> {
-  let sandboxed = options.sandbox.is_some();
-
-  let Some((executable, arguments)) = argv.split_first() else {
-    return Err(SandboxError::EmptyCommand);
-  };
-
-  let mut process = Command::new(executable);
-  if let Some(cwd) = &options.cwd {
-    process.current_dir(cwd);
-  }
-  if !sandboxed {
-    for (key, value) in overlay {
-      process.env(key, value);
-    }
-  }
-  process.args(arguments);
-
-  let output = process.output().map_err(|source| {
-    if sandboxed {
-      SandboxError::SandboxSpawn { source }
-    } else {
-      SandboxError::Spawn {
-        program: program.to_string(),
-        source,
-      }
-    }
-  })?;
-
-  if !output.status.success() {
-    return Err(SandboxError::Failed {
-      program: program.to_string(),
-      stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+/// The sandbox is `bwrap <options> <command> <args>`, and bubblewrap takes an
+/// argument that starts with a dash for an option, like `--share-net` or
+/// `--bind`, where the command is. A caller could use that to give the command
+/// the network back or the socket of the nix daemon.
+pub(crate) fn check_command(
+  command: &str,
+  allowed: &[String],
+) -> Result<(), SandboxError> {
+  if !command_allowed(command, allowed) {
+    return Err(SandboxError::CommandNotAllowed {
+      command: command.to_string(),
     });
   }
-
-  Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+  if command.starts_with('-') {
+    return Err(SandboxError::OptionAsCommand {
+      command: command.to_string(),
+    });
+  }
+  Ok(())
 }
 
 /// Whether the given command is allowed by the allow list of the `commands`
@@ -166,7 +225,7 @@ pub fn run_command_argv(
 ///
 /// An empty allow list allows any command. Otherwise the executable file name
 /// of `command` must match one of the entries.
-pub fn command_allowed(command: &str, allowed: &[String]) -> bool {
+pub(crate) fn command_allowed(command: &str, allowed: &[String]) -> bool {
   allowed.is_empty()
     || allowed
       .iter()
@@ -183,7 +242,7 @@ pub fn command_allowed(command: &str, allowed: &[String]) -> bool {
 /// is false only `extra` and the custom environment are included, used to
 /// overlay a dev shell environment on an unsandboxed command that otherwise
 /// inherits the environment of the server.
-pub fn merged_env(
+fn merged_env(
   extra: &[(String, String)],
   options: &RunOptions,
   base: bool,
@@ -267,10 +326,81 @@ mod tests {
   }
 
   #[test]
-  fn run_command_argv_rejects_an_empty_command() {
-    let result = run_command_argv(&[], &RunOptions::default(), &[], "nothing");
+  fn sandbox_command_prepares_without_running() {
+    let options = RunOptions {
+      args: vec!["--flag".to_string()],
+      env: HashMap::from([("KEY".to_string(), "value".to_string())]),
+      cwd: Some("/work".to_string()),
+      ..RunOptions::default()
+    };
 
-    assert!(matches!(result, Err(SandboxError::EmptyCommand)));
+    let command = sandbox_command("no-such-program", &options).unwrap();
+
+    assert_eq!(command.get_program(), "no-such-program");
+    assert_eq!(command.get_args().collect::<Vec<_>>(), ["--flag"]);
+    assert_eq!(command.get_current_dir(), Some(Path::new("/work")));
+    assert_eq!(
+      command.get_envs().collect::<Vec<_>>(),
+      [("KEY".as_ref(), Some("value".as_ref()))]
+    );
+  }
+
+  #[test]
+  fn sandbox_command_wraps_the_command_in_the_sandbox() {
+    let options = RunOptions {
+      env: HashMap::from([("KEY".to_string(), "value".to_string())]),
+      sandbox: parse_sandbox_args("--unshare-all"),
+      bwrap: parse_bwrap_command("env bwrap"),
+      ..RunOptions::default()
+    };
+
+    let command = sandbox_command("true", &options).unwrap();
+
+    let program = command.get_program().to_string_lossy().into_owned();
+    assert!(program.ends_with("/env"), "unexpected program: {program}");
+    let args = command.get_args().collect::<Vec<_>>();
+    assert_eq!(args[..3], ["bwrap", "--clearenv", "--unshare-all"]);
+    assert_eq!(args.last(), Some(&"true".as_ref()));
+    // The environment goes in as `--setenv`, not to bubblewrap itself.
+    assert_eq!(command.get_envs().count(), 0);
+  }
+
+  #[test]
+  fn sandbox_command_refuses_a_command_that_is_an_option() {
+    for command in ["--share-net", "--bind", "-h"] {
+      let result = sandbox_command(command, &RunOptions::default());
+
+      assert!(
+        matches!(result, Err(SandboxError::OptionAsCommand { .. })),
+        "{command}: {result:?}"
+      );
+    }
+  }
+
+  #[test]
+  fn a_command_is_anything_but_an_option() {
+    for command in ["cargo", "/nix/store/x/bin/y", "./make", ""] {
+      assert!(check_command(command, &[]).is_ok(), "{command}");
+    }
+  }
+
+  #[test]
+  fn a_command_that_is_not_allowed_is_neither_prepared_nor_run() {
+    let options = RunOptions {
+      allowed_commands: vec!["cargo".to_string()],
+      ..RunOptions::default()
+    };
+    let results = [
+      sandbox_command("make", &options).err(),
+      run_program("/nix/store/x", "make", &options).err(),
+    ];
+
+    for result in results {
+      assert!(matches!(
+        result,
+        Some(SandboxError::CommandNotAllowed { .. })
+      ));
+    }
   }
 
   #[test]

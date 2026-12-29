@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::process::{Command, Output};
 
 use crate::command::{
-  RunOptions, command_allowed, merged_env, run_command_argv, run_program,
-  sandboxed_argv,
+  RunOptions, check_command, command_allowed, prepare_command, run_command,
+  run_program,
 };
 use crate::hook::PreBuildHook;
 use crate::sandbox;
@@ -135,6 +135,21 @@ pub enum NixError {
     /// The standard error output of the `nix` command.
     stderr: String,
   },
+}
+
+impl NixError {
+  /// The refusal of [`check_command`] as an error of the tools.
+  fn refused(error: SandboxError) -> Self {
+    match error {
+      SandboxError::CommandNotAllowed { command } => {
+        Self::CommandNotAllowed { command }
+      }
+      SandboxError::OptionAsCommand { command } => {
+        Self::OptionAsCommand { command }
+      }
+      other => Self::DevelopSandbox(other),
+    }
+  }
 }
 
 /// How the `nix` commands of the server are kept from building what they must
@@ -326,21 +341,6 @@ fn reference(value: &str) -> Result<&str, NixError> {
   Ok(value)
 }
 
-/// The command to run in a dev shell, when the sandbox takes it for one.
-///
-/// The sandbox is `bwrap <options> <command> <args>`, and bubblewrap takes an
-/// argument that starts with a dash for an option, like `--share-net` or
-/// `--bind`, where the command is. A caller could use that to give the command
-/// the network back or the socket of the nix daemon.
-fn command_name(value: &str) -> Result<&str, NixError> {
-  if value.starts_with('-') {
-    return Err(NixError::OptionAsCommand {
-      command: value.to_string(),
-    });
-  }
-  Ok(value)
-}
-
 /// Arguments for `nix build`, given a package reference.
 fn build_args(package: &str, show_trace: bool) -> Vec<String> {
   let mut args = vec![
@@ -524,14 +524,10 @@ pub fn develop(
   command: &str,
   options: &RunOptions,
 ) -> Result<String, NixError> {
-  if !command_allowed(command, &options.allowed_commands) {
-    return Err(NixError::CommandNotAllowed {
-      command: command.to_string(),
-    });
-  }
+  check_command(command, &options.allowed_commands)
+    .map_err(NixError::refused)?;
 
   let flake = reference(flake)?;
-  let command = command_name(command)?;
   let nix = sandbox::resolve_on_path("nix")
     .map_err(|source| NixError::Spawn { source })?;
   let bash = sandbox::resolve_on_path("bash")
@@ -549,20 +545,16 @@ pub fn develop(
   let (effective_command, effective_args) =
     dev_command(&bash, command, &options.args, &env);
 
-  let argv =
-    sandboxed_argv(&effective_command, &effective_args, options, &env.vars)
+  let process =
+    prepare_command(&effective_command, &effective_args, options, &env.vars)
       .map_err(NixError::DevelopSandbox)?;
 
-  let overlay = merged_env(&env.vars, options, false);
-
-  run_command_argv(&argv, options, &overlay, command).map_err(|error| {
-    match error {
-      SandboxError::Failed { stderr, .. } => NixError::CommandFailed {
-        program: command.to_string(),
-        stderr,
-      },
-      other => NixError::DevelopSandbox(other),
-    }
+  run_command(process, options, command).map_err(|error| match error {
+    SandboxError::Failed { stderr, .. } => NixError::CommandFailed {
+      program: command.to_string(),
+      stderr,
+    },
+    other => NixError::DevelopSandbox(other),
   })
 }
 
@@ -851,13 +843,6 @@ mod tests {
         matches!(result, Some(NixError::OptionAsCommand { .. })),
         "{command}: {result:?}"
       );
-    }
-  }
-
-  #[test]
-  fn a_command_is_anything_but_an_option() {
-    for value in ["cargo", "/nix/store/x/bin/y", "./make", ""] {
-      assert!(command_name(value).is_ok(), "{value}");
     }
   }
 

@@ -9,10 +9,10 @@ is a Rust Cargo workspace built on
 
 - `src/crates` - the Cargo workspace members. Today a single crate, `mcp-nix`,
   that is both a library (`lib.rs` only declares modules and the prelude; the
-  server, `nix`, `sandbox` and `hook` live in their own modules) and two
-  binaries: `mcp-nix` (`args`, `config`, `log`, `run` and `show`, which prints
-  the schema and the effective configuration, around `main`) and `mcp-nix-hook`
-  in `src/bin`, the program `nix` runs before each build.
+  server, `nix`, `command`, `sandbox` and `hook` live in their own modules) and
+  two binaries: `mcp-nix` (`args`, `config`, `log`, `run` and `show`, which
+  prints the schema and the effective configuration, around `main`) and
+  `mcp-nix-hook` in `src/bin`, the program `nix` runs before each build.
 - `src/crates/*/tests` - integration tests that drive a real `nix`.
 - `src/nix/tests` - NixOS VM tests, for example the one of `mcp-nix-podman`.
   They are flake checks, so `nix flake check` runs them, and a single one can be

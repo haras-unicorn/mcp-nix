@@ -31,6 +31,22 @@ pub enum SandboxError {
     #[source]
     source: std::io::Error,
   },
+  /// The command is not in the allow list of the `commands` setting.
+  #[error("command {command} is not in the allowed commands")]
+  CommandNotAllowed {
+    /// The command as it was given.
+    command: String,
+  },
+  /// The command starts with a dash, so bubblewrap would take it for an
+  /// option, which could undo the sandbox.
+  #[error(
+    "{command:?} is not a command: it starts with a dash, so the sandbox \
+     would take it for an option"
+  )]
+  OptionAsCommand {
+    /// The command as it was given.
+    command: String,
+  },
   /// There was no command to run.
   #[error("there is no command to run")]
   EmptyCommand,
