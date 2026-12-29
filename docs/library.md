@@ -4,9 +4,10 @@
 and sandbox as the server, and wants to start, watch and stop the programs
 itself.
 
-```toml
-[dependencies]
-mcp-nix = { git = "https://github.com/haras-unicorn/mcp-nix" }
+Add it from [crates.io](https://crates.io/crates/mcp-nix):
+
+```sh
+cargo add mcp-nix
 ```
 
 It needs `bubblewrap` on the `PATH`, and for the Nix parts `nix` and `bash` too.
