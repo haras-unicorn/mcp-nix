@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::process::{Command, Output};
 
 use crate::command::{
-  RunOptions, check_command, command_allowed, prepare_command, run_command,
+  RunOptions, check_command, check_program, prepare_command, run_command,
   run_program,
 };
 use crate::hook::PreBuildHook;
@@ -75,6 +75,16 @@ pub enum NixError {
     /// The command as it was given.
     command: String,
   },
+  /// The program of a package is not a plain file name, so it could be
+  /// something from outside of the package.
+  #[error(
+    "{program:?} is not a program of a package: it has to be a plain \
+           file name"
+  )]
+  NotAProgramName {
+    /// The program as it was given.
+    program: String,
+  },
   /// The working directory is not allowed.
   #[error("{0}")]
   WorkingDirectory(#[source] SandboxError),
@@ -138,7 +148,8 @@ pub enum NixError {
 }
 
 impl NixError {
-  /// The refusal of [`check_command`] as an error of the tools.
+  /// The refusal of [`check_command`] or [`check_program`] as an error of the
+  /// tools.
   fn refused(error: SandboxError) -> Self {
     match error {
       SandboxError::CommandNotAllowed { command } => {
@@ -146,6 +157,9 @@ impl NixError {
       }
       SandboxError::OptionAsCommand { command } => {
         Self::OptionAsCommand { command }
+      }
+      SandboxError::NotAProgramName { program } => {
+        Self::NotAProgramName { program }
       }
       other => Self::DevelopSandbox(other),
     }
@@ -363,11 +377,8 @@ pub fn run_package(
   program: &str,
   options: &RunOptions,
 ) -> Result<String, NixError> {
-  if !command_allowed(program, &options.allowed_commands) {
-    return Err(NixError::CommandNotAllowed {
-      command: program.to_string(),
-    });
-  }
+  check_program(program, &options.allowed_commands)
+    .map_err(NixError::refused)?;
 
   let store_path = build_package(guard, package, options.show_trace)?;
   run_program(&store_path, program, options).map_err(NixError::Run)
@@ -701,6 +712,18 @@ mod tests {
     for result in results {
       assert!(matches!(result, Some(NixError::OptionAsReference { .. })));
     }
+  }
+
+  #[test]
+  fn a_program_that_is_a_path_is_refused_before_nix_runs() {
+    let result = run_package(
+      &BuildGuard::unguarded(),
+      ".",
+      "../../bin/sh",
+      &RunOptions::default(),
+    );
+
+    assert!(matches!(result, Err(NixError::NotAProgramName { .. })));
   }
 
   #[test]

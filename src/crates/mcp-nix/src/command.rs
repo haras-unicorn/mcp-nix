@@ -1,6 +1,7 @@
 //! Preparing and running the programs of built nix packages and dev shells.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
@@ -85,12 +86,14 @@ pub fn sandbox_command(
 /// environment of the server, with the variables in [`RunOptions::env`] applied
 /// on top.
 ///
-/// A program that [`RunOptions::allowed_commands`] does not allow is refused.
+/// A program that is not a plain file name, or that
+/// [`RunOptions::allowed_commands`] does not allow, is refused.
 pub fn run_program(
   store_path: &str,
   program: &str,
   options: &RunOptions,
 ) -> Result<String, SandboxError> {
+  check_program(program, &options.allowed_commands)?;
   let bin = format!("{store_path}/bin/{program}");
   let process = sandbox_command(&bin, options)?;
   run_command(process, options, &bin)
@@ -220,12 +223,34 @@ pub(crate) fn check_command(
   Ok(())
 }
 
+/// Refuse a program of a package that is not a plain file name, or that the
+/// allow list does not have.
+///
+/// The program is put after the `bin` directory of the package, so a path like
+/// `../../x` would run something from outside of the package.
+pub(crate) fn check_program(
+  program: &str,
+  allowed: &[String],
+) -> Result<(), SandboxError> {
+  if Path::new(program).file_name() != Some(OsStr::new(program)) {
+    return Err(SandboxError::NotAProgramName {
+      program: program.to_string(),
+    });
+  }
+  if !command_allowed(program, allowed) {
+    return Err(SandboxError::CommandNotAllowed {
+      command: program.to_string(),
+    });
+  }
+  Ok(())
+}
+
 /// Whether the given command is allowed by the allow list of the `commands`
 /// setting.
 ///
 /// An empty allow list allows any command. Otherwise the executable file name
 /// of `command` must match one of the entries.
-pub(crate) fn command_allowed(command: &str, allowed: &[String]) -> bool {
+fn command_allowed(command: &str, allowed: &[String]) -> bool {
   allowed.is_empty()
     || allowed
       .iter()
@@ -400,6 +425,34 @@ mod tests {
         result,
         Some(SandboxError::CommandNotAllowed { .. })
       ));
+    }
+  }
+
+  #[test]
+  fn a_program_is_a_plain_file_name() {
+    for program in ["hello", "g++", ".hidden", "-h"] {
+      assert!(check_program(program, &[]).is_ok(), "{program}");
+    }
+  }
+
+  #[test]
+  fn a_program_that_is_a_path_is_not_run() {
+    for program in [
+      "",
+      ".",
+      "..",
+      "a/b",
+      "./hello",
+      "hello/",
+      "/bin/sh",
+      "../../../../bin/sh",
+    ] {
+      let result = run_program("/nix/store/x", program, &RunOptions::default());
+
+      assert!(
+        matches!(result, Err(SandboxError::NotAProgramName { .. })),
+        "{program}: {result:?}"
+      );
     }
   }
 

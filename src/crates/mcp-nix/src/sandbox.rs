@@ -47,6 +47,16 @@ pub enum SandboxError {
     /// The command as it was given.
     command: String,
   },
+  /// The program of a package is not a plain file name, so it could be
+  /// something from outside of the package.
+  #[error(
+    "{program:?} is not a program of a package: it has to be a plain \
+           file name"
+  )]
+  NotAProgramName {
+    /// The program as it was given.
+    program: String,
+  },
   /// There was no command to run.
   #[error("there is no command to run")]
   EmptyCommand,
