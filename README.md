@@ -130,6 +130,12 @@ instead:
 }
 ```
 
+## Library
+
+`mcp-nix` is also a Rust library, which prepares the sandboxed commands for your
+own program to start, see
+[Library](https://haras-unicorn.github.io/mcp-nix/library.html).
+
 ## Configuration
 
 `mcp-nix` reads its settings from, in increasing priority, the defaults, a TOML
@@ -218,6 +224,11 @@ is set to an empty value is a list of one empty name, which allows nothing, so
 leave it unset to allow any command. A list of one name that reads as a boolean
 or a number (a command called `true`) is not a list of names in the environment,
 so set it in the file.
+
+The list is not a security boundary when the caller picks the flake or the
+package. One it can write can put any program under an allowed name, and the
+shell hook of a dev shell runs before the command, whatever it is. The sandbox
+is what holds a program back.
 
 The nix store is bound read-only so that the built package, the `nix` client and
 dev shell tooling are reachable inside the sandbox. Network is disabled by

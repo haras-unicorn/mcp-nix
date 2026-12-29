@@ -35,7 +35,7 @@ pub struct RunOptions {
 /// running it and without Nix. The caller starts, watches and stops it.
 ///
 /// The command gets [`RunOptions::args`]. When sandboxed it runs with a clean
-/// environment: only [`BASE_ENV`] plus the variables in [`RunOptions::env`].
+/// environment: only `BASE_ENV` plus the variables in [`RunOptions::env`].
 /// When [`RunOptions::sandbox`] is `None` it is **not sandboxed**, and it
 /// inherits the environment of the caller with [`RunOptions::env`] on top.
 /// [`RunOptions::cwd`] is used as given.
@@ -81,7 +81,7 @@ pub fn sandbox_command(
 /// Run a program from a built nix package, optionally wrapped in a bubblewrap
 /// sandbox, and return its standard output.
 ///
-/// The program runs with a clean environment when sandboxed: only [`BASE_ENV`]
+/// The program runs with a clean environment when sandboxed: only `BASE_ENV`
 /// plus the variables in [`RunOptions::env`]. When unsandboxed it inherits the
 /// environment of the server, with the variables in [`RunOptions::env`] applied
 /// on top.
@@ -272,7 +272,7 @@ fn command_allowed(command: &str, allowed: &[String]) -> bool {
 ///   shell environment; a `PATH` in it is merged with the base `PATH`;
 /// - the custom environment in [`RunOptions::env`] always wins.
 ///
-/// When `base` is true the minimal [`BASE_ENV`] is included first. When `base`
+/// When `base` is true the minimal `BASE_ENV` is included first. When `base`
 /// is false only `extra` and the custom environment are included, used to
 /// overlay a dev shell environment on an unsandboxed command that otherwise
 /// inherits the environment of the server.

@@ -20,8 +20,8 @@ const REGISTRY_FLAGS: [&str; 3] = ["--option", "flake-registry", ""];
 /// How the `nix` commands of the server are kept from building what they must
 /// not, and from reaching the network: the pre-build hook for the builds, see
 /// [`super::hook`], and a sandbox for the `nix` command itself, which does
-/// what the hook cannot see, see [`super::sandbox`]. Every `nix` command of
-/// the server is run through [`BuildGuard::run`].
+/// what the hook cannot see, see `NixSandbox`. Every `nix` command of
+/// the server is run through `BuildGuard::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildGuard {
   pre_build_hook: Option<PreBuildHook>,

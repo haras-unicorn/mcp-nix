@@ -11,11 +11,12 @@ is a Rust Cargo workspace built on
   that is both a library (`lib.rs` only declares modules and the prelude; the
   server lives in `server.rs`, everything that runs Nix in `nix/`, and
   everything about bubblewrap, which does not need Nix, in `sandbox/`) and two
-  binaries: `mcp-nix` (`args`, `config`, `log`, `run` and
-  `show`, which prints the schema and the effective configuration, around
-  `main`) and `mcp-nix-hook` in `src/bin`, the program `nix` runs before each
-  build.
+  binaries: `mcp-nix` (`args`, `config`, `log`, `run` and `show`, which prints
+  the schema and the effective configuration, around `main`) and `mcp-nix-hook`
+  in `src/bin`, the program `nix` runs before each build.
 - `src/crates/*/tests` - integration tests that drive a real `nix`.
+- `src/crates/*/examples` - how to use the library. They are compiled with the
+  tests, and the documentation includes them.
 - `src/nix/tests` - NixOS VM tests, for example the one of `mcp-nix-podman`.
   They are flake checks, so `nix flake check` runs them, and a single one can be
   built as `checks.<system>.nixos-test-<name>`.
@@ -55,8 +56,8 @@ program, for example `nsenter`.
 
 Every `nix` command the server runs goes through the `BuildGuard` in
 `nix/guard.rs`, which builds on `nix/hook.rs` (the decision of the hook, and
-`PreBuildHook`, how `nix` is made to use it) and `nix/sandbox.rs`
-(`NixSandbox`, the bubblewrap sandbox of `nix`). It does two things:
+`PreBuildHook`, how `nix` is made to use it) and `nix/sandbox.rs` (`NixSandbox`,
+the bubblewrap sandbox of `nix`). It does two things:
 
 - It gives `nix` the `pre-build-hook` setting, pointing at `mcp-nix-hook`
   (`pre_build_hook`), which refuses to build fixed-output derivations. That is

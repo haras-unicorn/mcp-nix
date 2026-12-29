@@ -212,7 +212,26 @@ pub(crate) fn split_args(value: &str) -> Vec<String> {
 /// is the one to use from then on. The sandboxes show the working directory
 /// to the command, so a caller that could pick any directory could read
 /// anything the user can.
-pub(crate) fn confine_working_directory(
+///
+/// The functions that prepare or run a command use [`RunOptions::cwd`] as
+/// given. So pass a working directory from someone you do not trust through
+/// this first.
+///
+/// # Errors
+///
+/// The working directory, or `root`, does not exist, or the working directory
+/// is not a directory inside `root`.
+///
+/// ```
+/// use std::path::Path;
+///
+/// use mcp_nix::confine_working_directory;
+///
+/// let root = Path::new(".");
+/// assert!(confine_working_directory(".", root).is_ok());
+/// assert!(confine_working_directory("..", root).is_err());
+/// ```
+pub fn confine_working_directory(
   cwd: &str,
   root: &Path,
 ) -> Result<String, SandboxError> {

@@ -92,8 +92,7 @@ holds. See the README for the other limits of the default.
 
 ## References and working directories
 
-A few more inputs of the caller could undo the above, so the server checks
-them.
+A few more inputs of the caller could undo the above, so the server checks them.
 
 - A package or flake reference that starts with a dash is refused. It is one
   argument of a `nix` command, and nix would take `--no-sandbox` or
