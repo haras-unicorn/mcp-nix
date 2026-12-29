@@ -1,6 +1,6 @@
 //! Reading build logs with `nix log`, one page at a time.
 
-use crate::nix::{BuildGuard, NixError, reference};
+use super::{BuildGuard, NixError, reference};
 
 /// Options for `nix log`.
 #[derive(Debug, Default)]

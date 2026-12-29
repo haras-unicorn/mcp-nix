@@ -19,7 +19,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::nix::NixError;
+use super::NixError;
 
 /// Added to an error of nix that names the hook, because the reason the hook
 /// gave goes to the log of the nix daemon and not to nix.
@@ -197,7 +197,7 @@ fn lists(features: &Value, feature: &str) -> bool {
 ///
 /// The hook only sees builds. What nix fetches while it evaluates is done by
 /// the `nix` command itself, which is why that command runs in a sandbox, see
-/// [`crate::sandbox`].
+/// [`super::sandbox`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreBuildHook {
   path: String,

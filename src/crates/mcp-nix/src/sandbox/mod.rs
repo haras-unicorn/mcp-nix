@@ -1,10 +1,18 @@
-//! The bubblewrap sandboxes: their arguments, and the one `nix` runs in.
+//! Everything bubblewrap: the arguments of the sandboxes, and running
+//! programs in them. None of it needs Nix.
 
 use std::path::Path;
 
 use rmcp::schemars;
 
-pub use crate::sandbox_defaults::{
+mod command;
+mod defaults;
+
+pub use command::{RunOptions, run_program, sandbox_command};
+pub(crate) use command::{
+  check_command, check_program, prepare_command, program_command, run_command,
+};
+pub use defaults::{
   DEFAULT_BWRAP_COMMAND, DEFAULT_CUDA_SANDBOX_ARGS, DEFAULT_NIX_SANDBOX_ARGS,
   DEFAULT_SANDBOX_ARGS, NVIDIA_GPU_DEVICE,
 };
@@ -189,7 +197,7 @@ fn gpu_nodes(directory: &Path) -> Vec<String> {
   nodes
 }
 
-fn split_args(value: &str) -> Vec<String> {
+pub(crate) fn split_args(value: &str) -> Vec<String> {
   value
     .split_whitespace()
     .map(str::to_string)
@@ -273,98 +281,6 @@ pub(crate) fn resolve_bwrap_command(
   let mut resolved = vec![executable];
   resolved.extend(arguments.iter().cloned());
   Ok(resolved)
-}
-
-/// The bubblewrap sandbox the `nix` commands of the tools run in.
-///
-/// The pre-build hook only sees builds. What nix fetches while it evaluates,
-/// like a flake input or `builtins.fetchurl`, is done by the `nix` command
-/// itself, so that command runs without network. Evaluation then only has what
-/// is in the nix store, and whatever is missing has to be fetched by a human
-/// first, like a fixed-output derivation.
-///
-/// The sandbox keeps the socket of the nix daemon, which does the building and
-/// the downloading of cached outputs, with the hook. A sandbox that has more
-/// than that, in particular a way to run `nix` again with a socket to the
-/// daemon and no hook, undoes the hook as well.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NixSandbox {
-  bwrap_command: Vec<String>,
-  args: Vec<String>,
-}
-
-impl NixSandbox {
-  /// A sandbox run by the given bubblewrap command with the given
-  /// arguments. The working directory of a command is added to the arguments,
-  /// read-only.
-  pub(crate) fn new(bwrap_command: Vec<String>, args: Vec<String>) -> Self {
-    Self {
-      bwrap_command,
-      args,
-    }
-  }
-
-  /// The program and arguments that run `nix` with the given arguments in the
-  /// sandbox. The working directory comes after the sandbox arguments, so
-  /// that it shows through a `--tmpfs` of its parent.
-  pub(crate) fn wrap(
-    &self,
-    nix: &str,
-    nix_args: &[String],
-    cwd: Option<&str>,
-  ) -> Result<(String, Vec<String>), SandboxError> {
-    let bwrap = resolve_bwrap_command(&self.bwrap_command)?;
-    let Some((program, bwrap_args)) = bwrap.split_first() else {
-      return Err(SandboxError::EmptyCommand);
-    };
-    let spawn = |source| SandboxError::Spawn {
-      program: nix.to_string(),
-      source,
-    };
-    let cwd = working_directory(cwd).map_err(spawn)?;
-    let nix = absolute(nix).map_err(spawn)?;
-
-    let mut arguments = bwrap_args.to_vec();
-    arguments.extend(self.args.iter().cloned());
-    arguments.extend(
-      [
-        "--ro-bind",
-        cwd.as_str(),
-        cwd.as_str(),
-        "--chdir",
-        cwd.as_str(),
-      ]
-      .map(str::to_string),
-    );
-    arguments.push(nix);
-    arguments.extend(nix_args.iter().cloned());
-
-    Ok((program.clone(), arguments))
-  }
-}
-
-fn working_directory(cwd: Option<&str>) -> Result<String, std::io::Error> {
-  match cwd {
-    Some(cwd) => Ok(cwd.to_string()),
-    None => {
-      std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned())
-    }
-  }
-}
-
-/// The program as an absolute path with its links followed, because the
-/// sandbox has neither the `PATH` of the server nor its links outside of the
-/// nix store.
-fn absolute(program: &str) -> Result<String, std::io::Error> {
-  let path = if program.contains('/') {
-    program.to_string()
-  } else {
-    resolve_on_path(program)?
-  };
-  Ok(
-    std::fs::canonicalize(&path)
-      .map_or(path, |canonical| canonical.to_string_lossy().into_owned()),
-  )
 }
 
 #[cfg(test)]
@@ -625,40 +541,5 @@ mod tests {
     let result = confine_working_directory("nowhere", &tree.root());
 
     assert!(matches!(result, Err(SandboxError::WorkingDirectory { .. })));
-  }
-
-  #[test]
-  fn the_nix_sandbox_wraps_nix_and_adds_the_working_directory_last() {
-    let sandbox =
-      NixSandbox::new(split_args("sh"), split_args("--unshare-all --tmpfs"));
-
-    let (_, arguments) = sandbox
-      .wrap("/bin/nix", &["build".to_string()], Some("/work"))
-      .unwrap();
-
-    assert_eq!(
-      arguments,
-      [
-        "--unshare-all",
-        "--tmpfs",
-        "--ro-bind",
-        "/work",
-        "/work",
-        "--chdir",
-        "/work",
-        "/bin/nix",
-        "build"
-      ]
-    );
-  }
-
-  #[test]
-  fn the_nix_sandbox_with_an_unknown_bubblewrap_command_is_an_error() {
-    let sandbox =
-      NixSandbox::new(split_args("mcp-nix-no-such-bwrap"), Vec::new());
-
-    let result = sandbox.wrap("/bin/nix", &[], Some("/work"));
-
-    assert!(matches!(result, Err(SandboxError::SandboxSpawn { .. })));
   }
 }

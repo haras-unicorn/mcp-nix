@@ -5,8 +5,8 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
-use crate::sandbox::{SandboxError, resolve_bwrap_command};
-use crate::sandbox_defaults::BASE_ENV;
+use super::defaults::BASE_ENV;
+use super::{SandboxError, resolve_bwrap_command};
 
 /// Options for running a program from a built nix package or a dev shell
 /// command.

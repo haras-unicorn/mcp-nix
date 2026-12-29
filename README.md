@@ -513,4 +513,4 @@ The documentation is available at <https://haras-unicorn.github.io/mcp-nix/>.
 
 The default sandbox arguments, those of `nix` and the base environment are
 defined in
-[`sandbox_defaults.rs`](./src/crates/mcp-nix/src/sandbox_defaults.rs).
+[`sandbox/defaults.rs`](./src/crates/mcp-nix/src/sandbox/defaults.rs).
