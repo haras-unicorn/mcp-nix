@@ -1,5 +1,6 @@
 //! mcp-nix - MCP server that provides nix tooling.
 
+mod build_log;
 mod command;
 pub mod hook;
 mod nix;
@@ -7,10 +8,11 @@ mod sandbox;
 mod sandbox_defaults;
 mod server;
 
+pub use build_log::{LogOptions, fetch_log};
 pub use command::{RunOptions, run_program, sandbox_command};
 pub use nix::{
-  BuildGuard, CheckOptions, LogOptions, NixError, build_package, check_flake,
-  develop, fetch_log, run_package,
+  BuildGuard, CheckOptions, NixError, build_package, check_flake, develop,
+  run_package,
 };
 pub use sandbox::{
   BindRoot, DEFAULT_BWRAP_COMMAND, DEFAULT_CUDA_SANDBOX_ARGS,

@@ -10,10 +10,11 @@ use rmcp::schemars;
 use rmcp::tool;
 use rmcp::tool_router;
 
+use crate::build_log::{LogOptions, fetch_log};
 use crate::command::RunOptions;
 use crate::nix::{
-  BuildGuard, CheckOptions, LogOptions, NixError, build_package, check_flake,
-  develop, fetch_log, run_package,
+  BuildGuard, CheckOptions, NixError, build_package, check_flake, develop,
+  run_package,
 };
 use crate::sandbox::confine_working_directory;
 
