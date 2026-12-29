@@ -10,11 +10,12 @@ use rmcp::schemars;
 use rmcp::tool;
 use rmcp::tool_router;
 
+use crate::command::RunOptions;
 use crate::nix::{
   BuildGuard, CheckOptions, LogOptions, NixError, build_package, check_flake,
   develop, fetch_log, run_package,
 };
-use crate::sandbox::{RunOptions, confine_working_directory};
+use crate::sandbox::confine_working_directory;
 
 /// Settings of the [`NixServer`], chosen by whoever runs it.
 #[derive(Debug, Clone)]

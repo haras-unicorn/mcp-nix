@@ -3,6 +3,10 @@
 use std::collections::HashMap;
 use std::process::{Command, Output};
 
+use crate::command::{
+  RunOptions, command_allowed, merged_env, run_command_argv, run_program,
+  sandboxed_argv,
+};
 use crate::hook::PreBuildHook;
 use crate::sandbox;
 use crate::sandbox::{NixSandbox, SandboxError};
@@ -357,16 +361,16 @@ pub fn run_package(
   guard: &BuildGuard,
   package: &str,
   program: &str,
-  options: &sandbox::RunOptions,
+  options: &RunOptions,
 ) -> Result<String, NixError> {
-  if !sandbox::command_allowed(program, &options.allowed_commands) {
+  if !command_allowed(program, &options.allowed_commands) {
     return Err(NixError::CommandNotAllowed {
       command: program.to_string(),
     });
   }
 
   let store_path = build_package(guard, package, options.show_trace)?;
-  sandbox::run_program(&store_path, program, options).map_err(NixError::Run)
+  run_program(&store_path, program, options).map_err(NixError::Run)
 }
 
 /// The dev shell environment captured with `nix print-dev-env`.
@@ -421,7 +425,7 @@ fn capture_dev_env(
   guard: &BuildGuard,
   nix: &str,
   flake: &str,
-  options: &sandbox::RunOptions,
+  options: &RunOptions,
 ) -> Result<DevShellEnv, NixError> {
   let output = guard.run(
     nix,
@@ -518,9 +522,9 @@ pub fn develop(
   guard: &BuildGuard,
   flake: &str,
   command: &str,
-  options: &sandbox::RunOptions,
+  options: &RunOptions,
 ) -> Result<String, NixError> {
-  if !sandbox::command_allowed(command, &options.allowed_commands) {
+  if !command_allowed(command, &options.allowed_commands) {
     return Err(NixError::CommandNotAllowed {
       command: command.to_string(),
     });
@@ -545,25 +549,21 @@ pub fn develop(
   let (effective_command, effective_args) =
     dev_command(&bash, command, &options.args, &env);
 
-  let argv = sandbox::sandboxed_argv(
-    &effective_command,
-    &effective_args,
-    options,
-    &env.vars,
-  )
-  .map_err(NixError::DevelopSandbox)?;
+  let argv =
+    sandboxed_argv(&effective_command, &effective_args, options, &env.vars)
+      .map_err(NixError::DevelopSandbox)?;
 
-  let overlay = sandbox::merged_env(&env.vars, options, false);
+  let overlay = merged_env(&env.vars, options, false);
 
-  sandbox::run_command_argv(&argv, options, &overlay, command).map_err(
-    |error| match error {
+  run_command_argv(&argv, options, &overlay, command).map_err(|error| {
+    match error {
       SandboxError::Failed { stderr, .. } => NixError::CommandFailed {
         program: command.to_string(),
         stderr,
       },
       other => NixError::DevelopSandbox(other),
-    },
-  )
+    }
+  })
 }
 
 /// Options for `nix flake check`.
@@ -825,7 +825,7 @@ mod tests {
   #[test]
   fn a_reference_that_is_an_option_is_refused_before_nix_runs() {
     let guard = BuildGuard::unguarded();
-    let options = sandbox::RunOptions::default();
+    let options = RunOptions::default();
     let results = [
       build_package(&guard, "--accept-flake-config", false).err(),
       run_package(&guard, "--no-sandbox", "hello", &options).err(),
@@ -841,7 +841,7 @@ mod tests {
 
   #[test]
   fn a_command_that_is_an_option_is_refused_before_nix_runs() {
-    let options = sandbox::RunOptions::default();
+    let options = RunOptions::default();
 
     for command in ["--share-net", "--bind", "-h"] {
       let result =
