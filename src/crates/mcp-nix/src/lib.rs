@@ -12,7 +12,7 @@ pub use build_log::{LogOptions, fetch_log};
 pub use command::{RunOptions, run_program, sandbox_command};
 pub use nix::{
   BuildGuard, CheckOptions, NixError, build_package, check_flake, develop,
-  run_package,
+  develop_command, package_command, run_package,
 };
 pub use sandbox::{
   BindRoot, DEFAULT_BWRAP_COMMAND, DEFAULT_CUDA_SANDBOX_ARGS,

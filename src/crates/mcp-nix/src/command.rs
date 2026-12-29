@@ -93,10 +93,19 @@ pub fn run_program(
   program: &str,
   options: &RunOptions,
 ) -> Result<String, SandboxError> {
+  let process = program_command(store_path, program, options)?;
+  run_command(process, options, program)
+}
+
+/// The command that runs a program of the package at `store_path`, after the
+/// checks of [`check_program`].
+pub(crate) fn program_command(
+  store_path: &str,
+  program: &str,
+  options: &RunOptions,
+) -> Result<Command, SandboxError> {
   check_program(program, &options.allowed_commands)?;
-  let bin = format!("{store_path}/bin/{program}");
-  let process = sandbox_command(&bin, options)?;
-  run_command(process, options, &bin)
+  sandbox_command(&format!("{store_path}/bin/{program}"), options)
 }
 
 /// The command that runs `command` with `args`, wrapped in the configured

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::process::{Command, Output};
 
 use crate::command::{
-  RunOptions, check_command, check_program, prepare_command, run_command,
-  run_program,
+  RunOptions, check_command, check_program, prepare_command, program_command,
+  run_command,
 };
 use crate::hook::PreBuildHook;
 use crate::sandbox;
@@ -369,19 +369,61 @@ fn build_args(package: &str, show_trace: bool) -> Vec<String> {
   args
 }
 
+/// Build the given nix package and prepare the command that runs one of its
+/// programs, without running it. The caller starts, watches and stops it.
+///
+/// The build happens before this returns, so it blocks, possibly for minutes.
+/// A relative `package` is taken from the directory of the guard, see
+/// [`BuildGuard::in_directory`], and not from [`RunOptions::cwd`].
+///
+/// The command is like the one of [`sandbox_command`](crate::sandbox_command):
+/// the same goes for the sandbox, the standard streams and putting another
+/// program in front. The sandbox of the program must not reach the nix daemon,
+/// or the guard is undone.
+///
+/// # Errors
+///
+/// A `program` that is not a plain file name or that
+/// [`RunOptions::allowed_commands`] does not allow is refused, and so is a
+/// `package` that starts with a dash. A failed build is an error too, and
+/// [`fetch_log`](crate::fetch_log) has its log.
+///
+/// ```no_run
+/// use mcp_nix::{BuildGuard, RunOptions, package_command};
+///
+/// let guard = BuildGuard::pre_build_hook("/path/to/mcp-nix-hook");
+/// let options = RunOptions::default();
+/// let mut command =
+///   package_command(&guard, "nixpkgs#hello", "hello", &options)?;
+///
+/// let mut child = command.spawn()?;
+/// child.wait()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn package_command(
+  guard: &BuildGuard,
+  package: &str,
+  program: &str,
+  options: &RunOptions,
+) -> Result<Command, NixError> {
+  // Checked here too, so that a refused program builds nothing.
+  check_program(program, &options.allowed_commands)
+    .map_err(NixError::refused)?;
+
+  let store_path = build_package(guard, package, options.show_trace)?;
+  program_command(&store_path, program, options).map_err(NixError::Run)
+}
+
 /// Build the given nix package and run one of its programs, returning the
-/// program's standard output.
+/// program's standard output. See [`package_command`].
 pub fn run_package(
   guard: &BuildGuard,
   package: &str,
   program: &str,
   options: &RunOptions,
 ) -> Result<String, NixError> {
-  check_program(program, &options.allowed_commands)
-    .map_err(NixError::refused)?;
-
-  let store_path = build_package(guard, package, options.show_trace)?;
-  run_program(&store_path, program, options).map_err(NixError::Run)
+  let process = package_command(guard, package, program, options)?;
+  run_command(process, options, program).map_err(NixError::Run)
 }
 
 /// The dev shell environment captured with `nix print-dev-env`.
@@ -521,20 +563,45 @@ fn dev_command(
   (bash.to_string(), argv)
 }
 
-/// Enter the dev shell of the given flake and run a command in it, returning
-/// the command's standard output.
+/// Prepare a command in the dev shell of the given flake, without running it.
+/// The caller starts, watches and stops it.
 ///
-/// The dev shell environment is captured with `nix print-dev-env`, which
-/// inherits the environment of the server so that the user's nix configuration
-/// applies. The command then runs with that environment, optionally wrapped in
-/// the configured bubblewrap sandbox; the dev shell `shellHook` (and any shell
-/// functions) run inside the sandbox before the command.
-pub fn develop(
+/// The dev shell environment is captured with `nix print-dev-env` before this
+/// returns, so it blocks, possibly for minutes. `nix` inherits the environment
+/// of the caller, so that the user's nix configuration applies. The command
+/// gets the dev shell environment, optionally wrapped in the configured
+/// bubblewrap sandbox. The `shellHook` (and any shell functions) run when the
+/// command is started, inside the sandbox, and write to the same streams.
+///
+/// The command is like the one of [`sandbox_command`](crate::sandbox_command):
+/// the same goes for the sandbox, the standard streams and putting another
+/// program in front. The sandbox of the command must not reach the nix daemon,
+/// or the guard is undone.
+///
+/// # Errors
+///
+/// A `command` that starts with a dash or that
+/// [`RunOptions::allowed_commands`] does not allow is refused, and so is a
+/// `flake` that starts with a dash. A dev shell that fails to build is an
+/// error too.
+///
+/// ```no_run
+/// use mcp_nix::{BuildGuard, RunOptions, develop_command};
+///
+/// let guard = BuildGuard::pre_build_hook("/path/to/mcp-nix-hook");
+/// let options = RunOptions::default();
+/// let mut command = develop_command(&guard, ".", "cargo", &options)?;
+///
+/// let mut child = command.spawn()?;
+/// child.wait()?;
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn develop_command(
   guard: &BuildGuard,
   flake: &str,
   command: &str,
   options: &RunOptions,
-) -> Result<String, NixError> {
+) -> Result<Command, NixError> {
   check_command(command, &options.allowed_commands)
     .map_err(NixError::refused)?;
 
@@ -556,10 +623,19 @@ pub fn develop(
   let (effective_command, effective_args) =
     dev_command(&bash, command, &options.args, &env);
 
-  let process =
-    prepare_command(&effective_command, &effective_args, options, &env.vars)
-      .map_err(NixError::DevelopSandbox)?;
+  prepare_command(&effective_command, &effective_args, options, &env.vars)
+    .map_err(NixError::DevelopSandbox)
+}
 
+/// Enter the dev shell of the given flake and run a command in it, returning
+/// the command's standard output. See [`develop_command`].
+pub fn develop(
+  guard: &BuildGuard,
+  flake: &str,
+  command: &str,
+  options: &RunOptions,
+) -> Result<String, NixError> {
+  let process = develop_command(guard, flake, command, options)?;
   run_command(process, options, command).map_err(|error| match error {
     SandboxError::Failed { stderr, .. } => NixError::CommandFailed {
       program: command.to_string(),
@@ -703,8 +779,8 @@ mod tests {
     let options = RunOptions::default();
     let results = [
       build_package(&guard, "--accept-flake-config", false).err(),
-      run_package(&guard, "--no-sandbox", "hello", &options).err(),
-      develop(&guard, "--impure", "true", &options).err(),
+      package_command(&guard, "--no-sandbox", "hello", &options).err(),
+      develop_command(&guard, "--impure", "true", &options).err(),
       check_flake(&guard, "-L", &CheckOptions::default()).err(),
       fetch_log(&guard, "--offline", &LogOptions::default()).err(),
     ];

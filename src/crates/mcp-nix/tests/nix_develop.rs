@@ -31,6 +31,37 @@ fn develop_refuses_a_fixed_output_derivation_not_in_the_store() {
 }
 
 #[test]
+fn develop_command_runs_nothing_until_it_is_started() {
+  for_each_flake(|fixture| {
+    let marker = fixture.flake.dir.join("started");
+    let options = RunOptions {
+      args: vec![
+        "-c".to_string(),
+        "echo $MCP_NIX_DEVELOP_TEST $MCP_NIX_SHELL_HOOK; : > \"$0\""
+          .to_string(),
+        marker.display().to_string(),
+      ],
+      ..Default::default()
+    };
+
+    let mut command = mcp_nix::develop_command(
+      &common::guard(),
+      &fixture.flake.dir.display().to_string(),
+      "/bin/sh",
+      &options,
+    )
+    .unwrap();
+    assert!(!marker.exists(), "the command ran while being prepared");
+    let output = command.output().unwrap();
+
+    assert!(marker.exists());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("from-dev-shell ran"), "{stdout}");
+    let _ = fs::remove_file(&marker);
+  });
+}
+
+#[test]
 fn develop_runs_command_and_returns_output() {
   let Some(store_dir) = nix_store_dir() else {
     eprintln!("skipping develop test: nix is not in the nix store");

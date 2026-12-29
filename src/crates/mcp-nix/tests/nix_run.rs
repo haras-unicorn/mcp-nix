@@ -297,6 +297,30 @@ fn run_package_refuses_a_fixed_output_derivation_not_in_the_store() {
 }
 
 #[test]
+fn package_command_prepares_a_program_of_the_package() {
+  for_each_flake(|fixture| {
+    let Some(program) = fixture.package_program else {
+      return;
+    };
+    let package_ref = format!("{}#default", fixture.flake.dir.display());
+
+    let mut command = mcp_nix::package_command(
+      &common::guard(),
+      &package_ref,
+      program,
+      &RunOptions::default(),
+    )
+    .unwrap();
+    let output = command.output().unwrap();
+
+    let path = command.get_program().to_string_lossy().into_owned();
+    assert!(path.ends_with(&format!("/bin/{program}")), "{path}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Hello, world!"), "{stdout}");
+  });
+}
+
+#[test]
 fn run_package_runs_program_in_allowed_commands() {
   if !bwrap_usable() {
     return;
