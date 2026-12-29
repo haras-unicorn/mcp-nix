@@ -12,6 +12,29 @@ pub fn cuda_sandbox_args() -> Option<String> {
   cuda_sandbox_args_at(Path::new(NVIDIA_GPU_DEVICE))
 }
 
+/// `args`, the value of the `sandbox` setting, with `cuda_args` after it, which
+/// are those of [`cuda_sandbox_args`].
+///
+/// They go after, because the `--dev /dev` of the defaults would hide the
+/// device nodes otherwise. Blank `args` mean no sandbox, so they stay blank.
+/// Without `cuda_args`, which is without a GPU, `args` stay as they are.
+///
+/// ```
+/// use mcp_nix::with_cuda_sandbox_args;
+///
+/// let args = with_cuda_sandbox_args("--dev /dev", Some("--gpu"));
+/// assert_eq!(args, "--dev /dev --gpu");
+/// assert_eq!(with_cuda_sandbox_args("", Some("--gpu")), "");
+/// ```
+pub fn with_cuda_sandbox_args(args: &str, cuda_args: Option<&str>) -> String {
+  match cuda_args {
+    Some(cuda_args) if !args.trim().is_empty() => {
+      format!("{args} {cuda_args}")
+    }
+    _ => args.to_string(),
+  }
+}
+
 /// [`cuda_sandbox_args`] for the machine whose control node is `control`, with
 /// the nodes of the GPUs next to it.
 fn cuda_sandbox_args_at(control: &Path) -> Option<String> {
@@ -108,6 +131,17 @@ mod tests {
     fn drop(&mut self) {
       let _ = std::fs::remove_dir_all(&self.directory);
     }
+  }
+
+  #[test]
+  fn the_cuda_arguments_go_after_the_sandbox_ones() {
+    assert_eq!(with_cuda_sandbox_args("--a", Some("--gpu")), "--a --gpu");
+    assert_eq!(with_cuda_sandbox_args("--a", None), "--a");
+  }
+
+  #[test]
+  fn no_sandbox_stays_no_sandbox_with_a_gpu() {
+    assert_eq!(with_cuda_sandbox_args("  ", Some("--gpu")), "  ");
   }
 
   #[test]

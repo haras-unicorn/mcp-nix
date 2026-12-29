@@ -13,7 +13,7 @@ pub use command::{RunOptions, run_program, sandbox_command};
 pub(crate) use command::{
   check_command, check_program, prepare_command, program_command, run_command,
 };
-pub use cuda::cuda_sandbox_args;
+pub use cuda::{cuda_sandbox_args, with_cuda_sandbox_args};
 pub use defaults::{
   DEFAULT_BWRAP_COMMAND, DEFAULT_CUDA_SANDBOX_ARGS, DEFAULT_NIX_SANDBOX_ARGS,
   DEFAULT_SANDBOX_ARGS, NVIDIA_GPU_DEVICE,

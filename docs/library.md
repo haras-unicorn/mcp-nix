@@ -52,6 +52,8 @@ caller that only wants the output: they run the command to its end.
 - **The working directory.** It is used as given. Pass it through
   `confine_working_directory` when it comes from someone you do not trust, and
   bind it into the sandbox, for example with `bind_root_args`.
+- **GPUs.** `with_cuda_sandbox_args` adds the arguments of `cuda_sandbox_args`
+  to the ones of your sandbox, as the server does.
 - **The standard streams.** A spawned program inherits them unless you set them.
 - **Putting a program in front**, like a compositor. Build a new `Command` from
   the program and arguments of the prepared one, and carry over its working

@@ -13,7 +13,7 @@ pub use sandbox::{
   DEFAULT_NIX_SANDBOX_ARGS, DEFAULT_SANDBOX_ARGS, NVIDIA_GPU_DEVICE,
   RunOptions, SandboxError, bind_root_args, confine_working_directory,
   cuda_sandbox_args, parse_bwrap_command, parse_sandbox_args, run_program,
-  sandbox_command,
+  sandbox_command, with_cuda_sandbox_args,
 };
 pub use server::{
   BuildParams, CheckParams, DevelopParams, LogParams, NixServer, RunParams,
