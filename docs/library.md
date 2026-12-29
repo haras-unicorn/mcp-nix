@@ -17,11 +17,11 @@ package.
 
 Each of these returns a `std::process::Command` that has not been started:
 
-| Function          | What it runs                        | Needs Nix |
-| ----------------- | ----------------------------------- | --------- |
-| `sandbox_command` | a command                           | no        |
-| `develop_command` | a command in a flake's dev shell    | yes       |
-| `package_command` | a program of a package              | yes       |
+| Function          | What it runs                     | Needs Nix |
+| ----------------- | -------------------------------- | --------- |
+| `sandbox_command` | a command                        | no        |
+| `develop_command` | a command in a flake's dev shell | yes       |
+| `package_command` | a program of a package           | yes       |
 
 `develop_command` and `package_command` run `nix` before they return, so they
 can block for minutes. `run_program`, `develop` and `run_package` are for a
