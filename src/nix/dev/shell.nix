@@ -175,6 +175,8 @@
             "chkpwd"
             "privs"
             "iterdir"
+            "nixpak"
+            "Pgid"
           ];
         };
 
@@ -259,6 +261,7 @@
         hxWrapped = pkgs.harasPackages.makeBubblewrapWrapper {
           name = "hx";
           package = pkgs.helix;
+          nixpakModule.bubblewrap.sharePgid = true;
           files = {
             "~/.cache/helix" = {
               mode = "rw";
@@ -511,23 +514,6 @@
             installable = null;
 
             steps = [
-              {
-                # The VM test of mcp-nix-podman runs in `nix flake check` and is
-                # only fast with KVM, which the runner has but does not let
-                # the build user open.
-                run = ''
-                  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-                  sudo udevadm control --reload-rules
-                  sudo udevadm trigger --name-match=kvm
-                '';
-              }
-              {
-                # Bubblewrap needs unprivileged user namespaces, which
-                # Ubuntu 24.04 restricts with AppArmor. The sandboxed tests
-                # skip in `nix flake check`, where bubblewrap cannot run in
-                # the nix build sandbox, and run in the dev shell.
-                run = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0";
-              }
               { run = "nix flake check --show-trace"; }
               { run = "nix develop --command dev check"; }
               { run = "nix build --show-trace .#docs"; }
