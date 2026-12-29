@@ -10,7 +10,7 @@ use ::config::{Environment, File};
 use anyhow::Context;
 use mcp_nix::{
   BindRoot, DEFAULT_BWRAP_COMMAND, DEFAULT_NIX_SANDBOX_ARGS,
-  DEFAULT_SANDBOX_ARGS, cuda_sandbox_args,
+  DEFAULT_SANDBOX_ARGS, cuda_sandbox_args, with_cuda_sandbox_args,
 };
 use rmcp::schemars;
 
@@ -122,16 +122,12 @@ impl Config {
   /// `add_cuda_bwrap_args` is off, or when `bwrap_args` is blank, which means
   /// no sandbox.
   pub fn with_cuda(self, cuda_args: Option<&str>) -> Self {
-    match cuda_args {
-      Some(cuda_args)
-        if self.add_cuda_bwrap_args && !self.bwrap_args.trim().is_empty() =>
-      {
-        Self {
-          bwrap_args: format!("{} {cuda_args}", self.bwrap_args),
-          ..self
-        }
-      }
-      _ => self,
+    if !self.add_cuda_bwrap_args {
+      return self;
+    }
+    Self {
+      bwrap_args: with_cuda_sandbox_args(&self.bwrap_args, cuda_args),
+      ..self
     }
   }
 

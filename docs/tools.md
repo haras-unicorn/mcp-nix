@@ -92,7 +92,7 @@ holds. See the README for the other limits of the default.
 
 ## References and working directories
 
-Three more inputs of the caller could undo the above, so the server checks them.
+A few more inputs of the caller could undo the above, so the server checks them.
 
 - A package or flake reference that starts with a dash is refused. It is one
   argument of a `nix` command, and nix would take `--no-sandbox` or
@@ -102,8 +102,10 @@ Three more inputs of the caller could undo the above, so the server checks them.
 - The `command` of `nix_develop` that starts with a dash is refused. The sandbox
   runs it as `bwrap <options> <command> <args>`, and bubblewrap would take
   `--share-net` or `--bind` for an option, which gives the command the network
-  or the socket of the nix daemon back. The program of `nix_run` is a path in
-  the store, so it cannot be one.
+  or the socket of the nix daemon back.
+- The `program` of `nix_run` has to be a plain file name. It is put after the
+  `bin` directory of the package, so a path like `../..` would run something
+  from outside of the package.
 - The `cwd` of `nix_run` and `nix_develop` has to be a directory inside the
   `root` of the server, which is the one it runs in unless set. Links are
   followed before the check, so neither `..` nor a link leads out of it, and a
@@ -147,7 +149,7 @@ sandbox by default.
 - `package` (string, required) - a nix package reference, for example
   `nixpkgs#hello`.
 - `program` (string, required) - the program to run from the built package, for
-  example `hello`.
+  example `hello`. A plain file name, without a path.
 - `show_trace` (boolean, optional) - pass `--show-trace` to the `nix build` step
   so that evaluation errors include the full stack trace.
 - `args` (array of strings, optional) - arguments passed to the program.

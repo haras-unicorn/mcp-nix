@@ -9,11 +9,15 @@ is a Rust Cargo workspace built on
 
 - `src/crates` - the Cargo workspace members. Today a single crate, `mcp-nix`,
   that is both a library (`lib.rs` only declares modules and the prelude; the
-  server, `nix`, `sandbox` and `hook` live in their own modules) and two
+  server lives in `server.rs`, everything that runs Nix in `nix/`, and
+  everything about bubblewrap, which does not need Nix, in `sandbox/`) and two
   binaries: `mcp-nix` (`args`, `config`, `log`, `run` and `show`, which prints
   the schema and the effective configuration, around `main`) and `mcp-nix-hook`
   in `src/bin`, the program `nix` runs before each build.
 - `src/crates/*/tests` - integration tests that drive a real `nix`.
+- `src/crates/*/examples` - how to use the library. The documentation includes
+  them, and `tests/example.rs` runs them, because `cargo test` only builds
+  examples.
 - `src/nix/tests` - NixOS VM tests, for example the one of `mcp-nix-podman`.
   They are flake checks, so `nix flake check` runs them, and a single one can be
   built as `checks.<system>.nixos-test-<name>`.
@@ -51,10 +55,10 @@ Bubblewrap is run through configurable commands (`bwrap_command` for the
 programs, `nix_bwrap_command` for `nix`), so it can be wrapped in another
 program, for example `nsenter`.
 
-Every `nix` command the server runs goes through the `BuildGuard` in `nix.rs`,
-which builds on `hook.rs` (the decision of the hook, and `PreBuildHook`, how
-`nix` is made to use it) and `sandbox.rs` (all of the bubblewrap logic,
-including `NixSandbox`). It does two things:
+Every `nix` command the server runs goes through the `BuildGuard` in
+`nix/guard.rs`, which builds on `nix/hook.rs` (the decision of the hook, and
+`PreBuildHook`, how `nix` is made to use it) and `nix/sandbox.rs` (`NixSandbox`,
+the bubblewrap sandbox of `nix`). It does two things:
 
 - It gives `nix` the `pre-build-hook` setting, pointing at `mcp-nix-hook`
   (`pre_build_hook`), which refuses to build fixed-output derivations. That is

@@ -5,17 +5,17 @@
 ## Sandbox configuration
 
 ```rust
-{{#include ../src/crates/mcp-nix/src/sandbox_defaults.rs:default-sandbox}}
+{{#include ../src/crates/mcp-nix/src/sandbox/defaults.rs:default-sandbox}}
 ```
 
 ```rust
-{{#include ../src/crates/mcp-nix/src/sandbox_defaults.rs:default-nix-sandbox}}
+{{#include ../src/crates/mcp-nix/src/sandbox/defaults.rs:default-nix-sandbox}}
 ```
 
 ```rust
-{{#include ../src/crates/mcp-nix/src/sandbox_defaults.rs:default-cuda-sandbox}}
+{{#include ../src/crates/mcp-nix/src/sandbox/defaults.rs:default-cuda-sandbox}}
 ```
 
 ```rust
-{{#include ../src/crates/mcp-nix/src/sandbox_defaults.rs:base-env}}
+{{#include ../src/crates/mcp-nix/src/sandbox/defaults.rs:base-env}}
 ```

@@ -246,7 +246,8 @@ pub struct RunParams {
   /// include the full stack trace.
   #[serde(default)]
   pub show_trace: bool,
-  /// The program to run from the built package, for example `hello`.
+  /// The program to run from the built package, for example `hello`. A plain
+  /// file name, without a path.
   pub program: String,
   /// Arguments passed to the program.
   #[serde(default)]

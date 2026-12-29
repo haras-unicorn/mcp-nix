@@ -7,6 +7,6 @@
     "flake.nix",
     "src/crates/mcp-nix/src/main.rs",
     "src/crates/mcp-nix/src/lib.rs",
-    "src/crates/mcp-nix/src/nix.rs"
+    "src/crates/mcp-nix/src/nix/mod.rs"
   ]
 }
