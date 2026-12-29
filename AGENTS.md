@@ -15,8 +15,9 @@ is a Rust Cargo workspace built on
   the schema and the effective configuration, around `main`) and `mcp-nix-hook`
   in `src/bin`, the program `nix` runs before each build.
 - `src/crates/*/tests` - integration tests that drive a real `nix`.
-- `src/crates/*/examples` - how to use the library. They are compiled with the
-  tests, and the documentation includes them.
+- `src/crates/*/examples` - how to use the library. The documentation includes
+  them, and `tests/example.rs` runs them, because `cargo test` only builds
+  examples.
 - `src/nix/tests` - NixOS VM tests, for example the one of `mcp-nix-podman`.
   They are flake checks, so `nix flake check` runs them, and a single one can be
   built as `checks.<system>.nixos-test-<name>`.

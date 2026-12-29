@@ -29,6 +29,9 @@ caller that only wants the output: they run the command to its end.
 
 ## Example
 
+This runs a command in the dev shell of a flake. The tests of the repository run
+it too.
+
 ```rust
 {{#include ../src/crates/mcp-nix/examples/library.rs:example}}
 ```

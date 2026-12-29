@@ -1,10 +1,11 @@
-//! Runs `cargo --version` in the dev shell of the flake in the current
-//! directory, the way a program that uses the library would. It takes the path
-//! of `mcp-nix-hook` as its argument. The documentation includes it.
+//! Runs a command in the dev shell of a flake, the way a program that uses the
+//! library would. It takes the path of `mcp-nix-hook`, the directory of the
+//! flake and the command. The documentation includes it, and
+//! `tests/example.rs` runs it.
 
 // ANCHOR: example
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 
 use mcp_nix::{
   BindRoot, BuildGuard, DEFAULT_BWRAP_COMMAND, DEFAULT_NIX_SANDBOX_ARGS,
@@ -13,10 +14,24 @@ use mcp_nix::{
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-  let hook = std::env::args()
-    .nth(1)
-    .ok_or("give the path of mcp-nix-hook")?;
-  let cwd = confine_working_directory(".", Path::new("."))?;
+  let arguments = std::env::args().skip(1).collect::<Vec<_>>();
+  let [hook, directory, program] = arguments.as_slice() else {
+    return Err("give mcp-nix-hook, a flake directory and a command".into());
+  };
+
+  let mut command = prepare(hook, Path::new(directory), program)?;
+  command.stdin(Stdio::null()).spawn()?.wait()?;
+  Ok(())
+}
+
+/// The sandboxed command that runs `program` in the dev shell of the flake in
+/// `directory`.
+pub fn prepare(
+  hook: &str,
+  directory: &Path,
+  program: &str,
+) -> Result<Command, Box<dyn std::error::Error>> {
+  let cwd = confine_working_directory(".", directory)?;
 
   let guard = BuildGuard::pre_build_hook(hook)
     .in_directory(cwd.clone())
@@ -30,15 +45,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     parse_sandbox_args(DEFAULT_SANDBOX_ARGS).unwrap_or_default();
   sandbox.extend(bind_root_args(Path::new(&cwd), BindRoot::ReadOnly));
   let options = RunOptions {
-    args: vec!["--version".to_string()],
     cwd: Some(cwd),
     sandbox: Some(sandbox),
     ..RunOptions::default()
   };
 
-  let mut command = develop_command(&guard, ".", "cargo", &options)?;
-  let mut child = command.stdin(Stdio::null()).spawn()?;
-  child.wait()?;
-  Ok(())
+  Ok(develop_command(&guard, ".", program, &options)?)
 }
 // ANCHOR_END: example
