@@ -12,6 +12,12 @@ const FEATURES: &str = "nix-command flakes";
 
 const FEATURES_FLAG: &str = "--extra-experimental-features";
 
+/// A flake can set any setting of nix, also the ones the guard relies on, and
+/// nix applies them after the command line. So none are accepted. Answers a
+/// user saved are not covered by this, see `NixSandbox`.
+const FLAKE_CONFIG_FLAGS: [&str; 3] =
+  ["--option", "accept-flake-config", "false"];
+
 /// The global flake registry is downloaded from a fixed address, which a
 /// sandbox without network cannot reach. Nix loads it for every lookup in the
 /// registries, so a blank one is given in the sandbox, and a flake reference
@@ -175,6 +181,7 @@ impl BuildGuard {
   /// which the sandbox does not show to `nix`.
   fn flags(&self) -> Vec<String> {
     let mut flags = [FEATURES_FLAG, FEATURES].map(str::to_string).to_vec();
+    flags.extend(FLAKE_CONFIG_FLAGS.map(str::to_string));
     if self.sandbox.is_some() {
       flags.extend(REGISTRY_FLAGS.map(str::to_string));
     }
@@ -191,10 +198,16 @@ mod tests {
   use super::*;
 
   #[test]
-  fn an_unguarded_command_only_gets_the_features() {
+  fn an_unguarded_command_gets_the_features_and_no_flake_settings() {
     assert_eq!(
       BuildGuard::unguarded().flags(),
-      ["--extra-experimental-features", "nix-command flakes"]
+      [
+        "--extra-experimental-features",
+        "nix-command flakes",
+        "--option",
+        "accept-flake-config",
+        "false"
+      ]
     );
   }
 
@@ -205,6 +218,9 @@ mod tests {
       [
         "--extra-experimental-features",
         "nix-command flakes",
+        "--option",
+        "accept-flake-config",
+        "false",
         "--option",
         "pre-build-hook",
         "/bin/hook",
@@ -224,6 +240,9 @@ mod tests {
       [
         "--extra-experimental-features",
         "nix-command flakes",
+        "--option",
+        "accept-flake-config",
+        "false",
         "--option",
         "flake-registry",
         "",

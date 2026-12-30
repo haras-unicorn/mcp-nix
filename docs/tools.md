@@ -92,6 +92,22 @@ downloaded from a server on the loopback interface never connects.
 If `nix_bwrap_args` is blank, or gives `nix` the network, this section no longer
 holds. See the README for the other limits of the default.
 
+## Settings of flakes
+
+A flake can set settings of nix with `nixConfig`, and nix applies them after the
+command line. One that is accepted could turn off the hook or add a binary
+cache. So the tools accept none: every `nix` command gets
+`accept-flake-config = false`.
+
+That does not cover an answer you saved when nix asked you about a setting. Nix
+saves it for the setting and its value, not for the flake, so any flake gets it.
+The sandbox of `nix` has an empty home and no `XDG_DATA_HOME` or
+`NIX_DATA_HOME`, so it does not see your answers. Without the sandbox they still
+apply.
+
+If a flake lists binary caches you want the tools to use, add them to
+`substituters` and `trusted_public_keys`.
+
 ## Binary caches
 
 By default the tools download nothing from a binary cache, so whatever is not in

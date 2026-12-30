@@ -379,9 +379,11 @@ configuration.
 - The experimental feature `recursive-nix` is off. It lets a builder start more
   builds from inside the build, and nothing shows that the hook covers them. The
   hook refuses a derivation that requires the feature, but keep it off anyway.
-- `accept-flake-config` is not `true` in any nix configuration. The tools refuse
-  it as a reference, but with it on, a flake that the caller wrote sets the
-  settings of nix, for example the binary caches to fetch from.
+- Without the sandbox of `nix`, you have saved no trusted settings of flakes (in
+  `~/.local/share/nix/trusted-settings.json`). Nix applies them to any flake
+  with the same setting, also one the caller wrote. The tools accept no other
+  setting of a flake, see
+  [Tools](https://haras-unicorn.github.io/mcp-nix/tools.html).
 - With `allow_system_substituters`, the `substituters` and `trusted-public-keys`
   of nix only list caches you trust, since the daemon downloads from them for
   the caller. The same goes for the settings of the server with those names.

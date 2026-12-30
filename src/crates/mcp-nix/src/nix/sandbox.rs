@@ -4,6 +4,12 @@ use std::path::Path;
 
 use crate::sandbox::{SandboxError, resolve_bwrap_command, resolve_on_path};
 
+/// The variables that say where nix keeps the answers a user saved about the
+/// settings of flakes. An answer is saved for a setting and its value, not for
+/// a flake, so any flake would get it. Without them nix looks in `HOME`, which
+/// is empty in the sandbox.
+const SAVED_ANSWERS_VARIABLES: [&str; 2] = ["NIX_DATA_HOME", "XDG_DATA_HOME"];
+
 /// The bubblewrap sandbox the `nix` commands of the tools run in.
 ///
 /// The pre-build hook only sees builds. What nix fetches while it evaluates,
@@ -59,6 +65,9 @@ impl NixSandbox {
 
     let mut arguments = bwrap_args.to_vec();
     arguments.extend(self.args.iter().cloned());
+    for variable in SAVED_ANSWERS_VARIABLES {
+      arguments.extend(["--unsetenv", variable].map(str::to_string));
+    }
     arguments.extend(
       [
         "--ro-bind",
@@ -129,6 +138,10 @@ mod tests {
       [
         "--unshare-all",
         "--tmpfs",
+        "--unsetenv",
+        "NIX_DATA_HOME",
+        "--unsetenv",
+        "XDG_DATA_HOME",
         "--ro-bind",
         "/work",
         "/work",

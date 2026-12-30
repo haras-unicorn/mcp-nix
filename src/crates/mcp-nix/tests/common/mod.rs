@@ -146,6 +146,21 @@ pub fn fixed_output_flake() -> TempFlake {
   )
 }
 
+/// [`fixed_output_flake`] whose own settings ask nix for no pre-build hook.
+pub fn unhooking_flake() -> TempFlake {
+  let flake = fixed_output_flake();
+  let flake_nix = fs::read_to_string(flake.dir.join("flake.nix")).unwrap();
+  flake.write(
+    "flake.nix",
+    &flake_nix.replacen(
+      "outputs =",
+      "nixConfig.pre-build-hook = \"\";\n  outputs =",
+      1,
+    ),
+  );
+  flake
+}
+
 /// A suffix that differs between calls, across tests and test runs.
 ///
 /// The clock alone is not enough, because tests run in parallel and can read

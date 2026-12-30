@@ -6,7 +6,7 @@ use common::{
   ECHO_FLAKE, IMPORTED_FIXED_OUTPUT_FLAKE, NO_CHROOT_FLAKE, TempFlake,
   assert_build_refused, assert_leaving_sandbox_refused, assert_nix_builds,
   build_flake_package, fixed_output_flake, for_each_flake, move_to_cache,
-  random_flake, read_store_file, signing_key,
+  random_flake, read_store_file, signing_key, unhooking_flake,
 };
 use mcp_nix::Substituters;
 
@@ -130,6 +130,49 @@ fn build_package_downloads_nothing_without_any_substituter() {
   });
   let flake = fixed_output_flake();
   move_to_cache(&flake, &cache_url);
+  let package_ref = format!("{}#default", flake.dir.display());
+
+  let error = mcp_nix::build_package(&guard, &package_ref, false).unwrap_err();
+
+  assert_build_refused(&error.to_string());
+}
+
+#[test]
+fn build_package_keeps_the_hook_when_nix_accepts_the_settings_of_flakes() {
+  assert_nix_builds();
+  let config = format!(
+    "{}\naccept-flake-config = true",
+    std::env::var("NIX_CONFIG").unwrap_or_default()
+  );
+  let Some(guard) =
+    common::sandboxed_guard_with(&["--setenv", "NIX_CONFIG", &config])
+  else {
+    return;
+  };
+  let flake = unhooking_flake();
+  let package_ref = format!("{}#default", flake.dir.display());
+
+  let error = mcp_nix::build_package(&guard, &package_ref, false).unwrap_err();
+
+  assert_build_refused(&error.to_string());
+}
+
+#[test]
+fn build_package_keeps_the_hook_when_the_setting_was_trusted_before() {
+  assert_nix_builds();
+  let data = TempFlake::new("");
+  std::fs::create_dir(data.dir.join("nix")).unwrap();
+  data.write(
+    "nix/trusted-settings.json",
+    r#"{"pre-build-hook":{"":true}}"#,
+  );
+  let data_dir = data.dir.display().to_string();
+  let Some(guard) =
+    common::sandboxed_guard_with(&["--setenv", "XDG_DATA_HOME", &data_dir])
+  else {
+    return;
+  };
+  let flake = unhooking_flake();
   let package_ref = format!("{}#default", flake.dir.display());
 
   let error = mcp_nix::build_package(&guard, &package_ref, false).unwrap_err();
