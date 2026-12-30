@@ -10,6 +10,7 @@ pub mod hook;
 mod log;
 mod package;
 mod sandbox;
+mod substituters;
 
 pub use build::build_package;
 pub use check::{CheckOptions, check_flake};
@@ -18,6 +19,7 @@ pub use error::NixError;
 pub use guard::BuildGuard;
 pub use log::{LogOptions, fetch_log};
 pub use package::{package_command, run_package};
+pub use substituters::Substituters;
 
 /// The package or flake reference, when `nix` takes it for one.
 ///

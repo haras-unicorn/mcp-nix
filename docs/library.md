@@ -11,8 +11,21 @@ cargo add mcp-nix
 ```
 
 It needs `bubblewrap` on the `PATH`, and for the Nix parts `nix` and `bash` too.
-The guard needs the absolute path of `mcp-nix-hook`, which is in the `mcp-nix`
-package.
+The guard needs the absolute path of a hook. That can be `mcp-nix-hook` from the
+`mcp-nix` package, or a program of your own, which Cargo then builds with your
+project and at the version of the library:
+
+```rust
+use mcp_nix::hook::{HookError, check};
+
+fn main() -> Result<(), HookError> {
+  check(std::env::args().nth(1))
+}
+```
+
+The nix daemon runs the hook, usually as root. Keep it where the programs of a
+sandbox cannot write, and not in the `target` directory of a project they can
+change. The daemon needs `nix` on its `PATH`.
 
 ## Prepared commands
 

@@ -5,11 +5,18 @@ use std::process::{Command, Output};
 use super::NixError;
 use super::hook::PreBuildHook;
 use super::sandbox::NixSandbox;
+use super::substituters::Substituters;
 
 /// The experimental features of nix that the tools need.
 const FEATURES: &str = "nix-command flakes";
 
 const FEATURES_FLAG: &str = "--extra-experimental-features";
+
+/// A flake can set any setting of nix, also the ones the guard relies on, and
+/// nix applies them after the command line. So none are accepted. Answers a
+/// user saved are not covered by this, see `NixSandbox`.
+const FLAKE_CONFIG_FLAGS: [&str; 3] =
+  ["--option", "accept-flake-config", "false"];
 
 /// The global flake registry is downloaded from a fixed address, which a
 /// sandbox without network cannot reach. Nix loads it for every lookup in the
@@ -27,6 +34,7 @@ pub struct BuildGuard {
   pre_build_hook: Option<PreBuildHook>,
   sandbox: Option<NixSandbox>,
   directory: Option<String>,
+  substituters: Substituters,
 }
 
 impl BuildGuard {
@@ -36,6 +44,7 @@ impl BuildGuard {
       pre_build_hook: None,
       sandbox: None,
       directory: None,
+      substituters: Substituters::system(),
     }
   }
 
@@ -46,6 +55,7 @@ impl BuildGuard {
       pre_build_hook: Some(PreBuildHook::new(hook)),
       sandbox: None,
       directory: None,
+      substituters: Substituters::system(),
     }
   }
 
@@ -55,6 +65,25 @@ impl BuildGuard {
   pub fn in_directory(self, directory: impl Into<String>) -> Self {
     Self {
       directory: Some(directory.into()),
+      ..self
+    }
+  }
+
+  /// The same guard, with `nix` downloading from the given binary caches
+  /// only. Without it those are the ones of the nix settings.
+  ///
+  /// ```
+  /// use mcp_nix::{BuildGuard, Substituters};
+  ///
+  /// let guard = BuildGuard::unguarded().substituters(Substituters {
+  ///   allow_system: false,
+  ///   substituters: Vec::new(),
+  ///   trusted_public_keys: Vec::new(),
+  /// });
+  /// ```
+  pub fn substituters(self, substituters: Substituters) -> Self {
+    Self {
+      substituters,
       ..self
     }
   }
@@ -152,9 +181,11 @@ impl BuildGuard {
   /// which the sandbox does not show to `nix`.
   fn flags(&self) -> Vec<String> {
     let mut flags = [FEATURES_FLAG, FEATURES].map(str::to_string).to_vec();
+    flags.extend(FLAKE_CONFIG_FLAGS.map(str::to_string));
     if self.sandbox.is_some() {
       flags.extend(REGISTRY_FLAGS.map(str::to_string));
     }
+    flags.extend(self.substituters.nix_args(self.sandbox.is_some()));
     if let Some(hook) = &self.pre_build_hook {
       flags.extend(hook.nix_args());
     }
@@ -167,10 +198,16 @@ mod tests {
   use super::*;
 
   #[test]
-  fn an_unguarded_command_only_gets_the_features() {
+  fn an_unguarded_command_gets_the_features_and_no_flake_settings() {
     assert_eq!(
       BuildGuard::unguarded().flags(),
-      ["--extra-experimental-features", "nix-command flakes"]
+      [
+        "--extra-experimental-features",
+        "nix-command flakes",
+        "--option",
+        "accept-flake-config",
+        "false"
+      ]
     );
   }
 
@@ -182,6 +219,9 @@ mod tests {
         "--extra-experimental-features",
         "nix-command flakes",
         "--option",
+        "accept-flake-config",
+        "false",
+        "--option",
         "pre-build-hook",
         "/bin/hook",
         "--builders",
@@ -191,7 +231,7 @@ mod tests {
   }
 
   #[test]
-  fn a_sandboxed_command_gets_no_global_flake_registry() {
+  fn a_sandboxed_command_gets_substitution_and_no_global_flake_registry() {
     let guard =
       BuildGuard::unguarded().sandboxed(vec!["bwrap".to_string()], vec![]);
 
@@ -201,8 +241,14 @@ mod tests {
         "--extra-experimental-features",
         "nix-command flakes",
         "--option",
+        "accept-flake-config",
+        "false",
+        "--option",
         "flake-registry",
-        ""
+        "",
+        "--option",
+        "substitute",
+        "true"
       ]
     );
   }

@@ -32,7 +32,8 @@ const ENVIRONMENT_LIST_SEPARATOR: &str = ",";
 /// The keys that are lists, and so are split on the separator when they come
 /// from the environment. The other keys are not, because their values can hold
 /// the separator.
-const LIST_KEYS: [&str; 1] = ["commands"];
+const LIST_KEYS: [&str; 3] =
+  ["commands", "substituters", "trusted_public_keys"];
 
 /// Settings of the `mcp-nix` binary.
 #[derive(
@@ -87,6 +88,17 @@ pub struct Config {
   /// refuses the derivations that must not be built. The `mcp-nix-hook`
   /// binary is that program. It is only used when `allow_fod` is false.
   pub pre_build_hook: String,
+  /// Let `nix` download from the binary caches of the nix settings of the
+  /// system, and accept their keys, on top of `substituters` and
+  /// `trusted_public_keys`. It is off by default.
+  pub allow_system_substituters: bool,
+  /// The binary caches `nix` may download from. Without any, and without the
+  /// ones of the system, nothing is downloaded. In the environment they are
+  /// separated by commas.
+  pub substituters: Vec<String>,
+  /// The public keys the downloads from `substituters` may be signed with. In
+  /// the environment they are separated by commas.
+  pub trusted_public_keys: Vec<String>,
   /// The command file names `nix_run` and `nix_develop` may execute. An empty
   /// list allows any command. In the environment the names are separated by
   /// commas, without spaces around them.
@@ -146,6 +158,9 @@ impl Config {
       .set_default("nix_bwrap_args_extra", "")?
       .set_default("allow_fod", false)?
       .set_default("pre_build_hook", "")?
+      .set_default("allow_system_substituters", false)?
+      .set_default("substituters", Vec::<String>::new())?
+      .set_default("trusted_public_keys", Vec::<String>::new())?
       .set_default("commands", Vec::<String>::new())?
       .set_default("log_limit", 100_i64)?
       .set_default("root", "")?;
@@ -230,6 +245,9 @@ mod tests {
     assert_eq!(config.nix_bwrap_args_extra, "");
     assert!(!config.allow_fod);
     assert_eq!(config.pre_build_hook, "");
+    assert!(!config.allow_system_substituters);
+    assert!(config.substituters.is_empty());
+    assert!(config.trusted_public_keys.is_empty());
     assert!(config.commands.is_empty());
     assert_eq!(config.log_limit, 100);
     assert_eq!(config.root, "");
@@ -324,6 +342,9 @@ bind_root = \"read-write\"\n",
         ("MCP_NIX__ROOT", "/work"),
         ("MCP_NIX__BIND_ROOT", "read-only"),
         ("MCP_NIX__COMMANDS", "cargo,make"),
+        ("MCP_NIX__ALLOW_SYSTEM_SUBSTITUTERS", "true"),
+        ("MCP_NIX__SUBSTITUTERS", "https://a,https://b"),
+        ("MCP_NIX__TRUSTED_PUBLIC_KEYS", "a:key="),
       ]),
     )
     .unwrap();
@@ -341,6 +362,9 @@ bind_root = \"read-write\"\n",
     assert_eq!(config.root, "/work");
     assert_eq!(config.bind_root, Some(BindRoot::ReadOnly));
     assert_eq!(config.commands, ["cargo", "make"]);
+    assert!(config.allow_system_substituters);
+    assert_eq!(config.substituters, ["https://a", "https://b"]);
+    assert_eq!(config.trusted_public_keys, ["a:key="]);
   }
 
   #[test]

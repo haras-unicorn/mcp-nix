@@ -81,7 +81,9 @@ So the `nix` commands of the tools run in a bubblewrap sandbox without network
 whatever is missing fails: a human fetches it first, just like a fixed-output
 derivation. The daemon does the building, with the hook, and downloads cached
 outputs, and its socket is the one thing that the sandbox lets through. The
-server adds the working directory of the command, read-only.
+server adds the working directory of the command, read-only. That directory
+cannot be `/`, because binding it would undo the sandbox, so start the server in
+a project directory or set `root`.
 
 The server runs `nix --version` in the sandbox when it starts and does not start
 if that fails. The tests pin down the limit: a flake input that has to be
@@ -89,6 +91,44 @@ downloaded from a server on the loopback interface never connects.
 
 If `nix_bwrap_args` is blank, or gives `nix` the network, this section no longer
 holds. See the README for the other limits of the default.
+
+## Settings of flakes
+
+A flake can set settings of nix with `nixConfig`, and nix applies them after the
+command line. One that is accepted could turn off the hook or add a binary
+cache. So the tools accept none: every `nix` command gets
+`accept-flake-config = false`.
+
+That does not cover an answer you saved when nix asked you about a setting. Nix
+saves it for the setting and its value, not for the flake, so any flake gets it.
+The sandbox of `nix` has an empty home and no `XDG_DATA_HOME` or
+`NIX_DATA_HOME`, so it does not see your answers. Without the sandbox they still
+apply.
+
+If a flake lists binary caches you want the tools to use, add them to
+`substituters` and `trusted_public_keys`.
+
+## Binary caches
+
+By default the tools download nothing from a binary cache, so whatever is not in
+the store is built, and a fixed-output derivation is refused. Three settings say
+what may be downloaded:
+
+- `allow_system_substituters` (default `false`) uses the `substituters` and
+  `trusted-public-keys` of your Nix settings;
+- `substituters` (default empty) lists caches of your own;
+- `trusted_public_keys` (default empty) lists the keys those may sign with.
+
+With `allow_system_substituters` your own caches and keys are added to the ones
+of the system. Without it they are the only ones, so a signed cache needs its
+key here, also `cache.nixos.org`.
+
+The nix daemon takes new caches and keys from a trusted user only, which the
+server needs to be anyway unless `allow_fod` is set.
+
+A `nix` without network turns substitution off for itself and for the daemon, so
+the server turns it back on in the sandbox when there is a cache to use. This
+also overrides `substitute = false` in your Nix settings.
 
 ## References and working directories
 

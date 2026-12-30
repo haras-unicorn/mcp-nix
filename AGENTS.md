@@ -57,8 +57,9 @@ program, for example `nsenter`.
 
 Every `nix` command the server runs goes through the `BuildGuard` in
 `nix/guard.rs`, which builds on `nix/hook.rs` (the decision of the hook, and
-`PreBuildHook`, how `nix` is made to use it) and `nix/sandbox.rs` (`NixSandbox`,
-the bubblewrap sandbox of `nix`). It does two things:
+`PreBuildHook`, how `nix` is made to use it), `nix/sandbox.rs` (`NixSandbox`,
+the bubblewrap sandbox of `nix`) and `nix/substituters.rs` (which binary caches
+`nix` may download from). Against building and fetching it does two things:
 
 - It gives `nix` the `pre-build-hook` setting, pointing at `mcp-nix-hook`
   (`pre_build_hook`), which refuses to build fixed-output derivations. That is
@@ -69,6 +70,11 @@ the bubblewrap sandbox of `nix`). It does two things:
   must not have it.
 
 The guard checks both at startup. `docs/tools.md` has the details.
+
+The server does not trust the settings of flakes (`nixConfig`) at all, because
+the caller can write a flake and an accepted setting can undo the guard. This
+holds until it is decided whether trusting any of them makes sense for an MCP
+server, so do not add a way to accept them without that decision.
 
 ## Generated files
 

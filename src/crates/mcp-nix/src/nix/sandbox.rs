@@ -1,6 +1,14 @@
 //! The bubblewrap sandbox of the `nix` commands.
 
+use std::path::Path;
+
 use crate::sandbox::{SandboxError, resolve_bwrap_command, resolve_on_path};
+
+/// The variables that say where nix keeps the answers a user saved about the
+/// settings of flakes. An answer is saved for a setting and its value, not for
+/// a flake, so any flake would get it. Without them nix looks in `HOME`, which
+/// is empty in the sandbox.
+const SAVED_ANSWERS_VARIABLES: [&str; 2] = ["NIX_DATA_HOME", "XDG_DATA_HOME"];
 
 /// The bubblewrap sandbox the `nix` commands of the tools run in.
 ///
@@ -33,7 +41,8 @@ impl NixSandbox {
 
   /// The program and arguments that run `nix` with the given arguments in the
   /// sandbox. The working directory comes after the sandbox arguments, so
-  /// that it shows through a `--tmpfs` of its parent.
+  /// that it shows through a `--tmpfs` of its parent. That is also why it
+  /// cannot be `/`.
   pub(crate) fn wrap(
     &self,
     nix: &str,
@@ -49,10 +58,16 @@ impl NixSandbox {
       source,
     };
     let cwd = working_directory(cwd).map_err(spawn)?;
+    if is_filesystem_root(&cwd) {
+      return Err(SandboxError::FilesystemRoot);
+    }
     let nix = absolute(nix).map_err(spawn)?;
 
     let mut arguments = bwrap_args.to_vec();
     arguments.extend(self.args.iter().cloned());
+    for variable in SAVED_ANSWERS_VARIABLES {
+      arguments.extend(["--unsetenv", variable].map(str::to_string));
+    }
     arguments.extend(
       [
         "--ro-bind",
@@ -77,6 +92,16 @@ fn working_directory(cwd: Option<&str>) -> Result<String, std::io::Error> {
       std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned())
     }
   }
+}
+
+/// Whether the directory is `/`, also when it is written another way or is a
+/// link to it.
+fn is_filesystem_root(directory: &str) -> bool {
+  let directory = Path::new(directory);
+  std::fs::canonicalize(directory)
+    .as_deref()
+    .unwrap_or(directory)
+    == Path::new("/")
 }
 
 /// The program as an absolute path with its links followed, because the
@@ -113,6 +138,10 @@ mod tests {
       [
         "--unshare-all",
         "--tmpfs",
+        "--unsetenv",
+        "NIX_DATA_HOME",
+        "--unsetenv",
+        "XDG_DATA_HOME",
         "--ro-bind",
         "/work",
         "/work",
@@ -122,6 +151,20 @@ mod tests {
         "build"
       ]
     );
+  }
+
+  #[test]
+  fn the_nix_sandbox_refuses_to_run_in_the_filesystem_root() {
+    let sandbox = NixSandbox::new(split_args("sh"), Vec::new());
+
+    for cwd in ["/", "//", "/tmp/.."] {
+      let result = sandbox.wrap("/bin/nix", &[], Some(cwd));
+
+      assert!(
+        matches!(result, Err(SandboxError::FilesystemRoot)),
+        "{cwd}: {result:?}"
+      );
+    }
   }
 
   #[test]

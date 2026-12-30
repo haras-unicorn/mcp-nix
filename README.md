@@ -144,22 +144,25 @@ exist, or else `mcp-nix.toml` in the current directory, which may be missing. An
 environment variable is the key in uppercase after `MCP_NIX__`, for example
 `MCP_NIX__BWRAP_ARGS`.
 
-| Key                    | Default             | Description                                                                                                             |
-| ---------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `log_level`            | `info`              | Lowest level of the events logged as JSON on stderr.                                                                    |
-| `bwrap_command`        | `bwrap`             | Command that runs bubblewrap for the programs, see [Sandboxing](#sandboxing).                                           |
-| `bwrap_args`           | the default sandbox | Bubblewrap arguments of the programs, see [Sandboxing](#sandboxing).                                                    |
-| `bwrap_args_extra`     | blank               | Arguments added after `bwrap_args`, see [Sandboxing](#sandboxing).                                                      |
-| `add_cuda_bwrap_args`  | `true`              | Add the arguments for the NVIDIA GPUs after `bwrap_args`, see [NVIDIA GPUs](#nvidia-gpus).                              |
-| `nix_bwrap_command`    | `bwrap`             | Command that runs bubblewrap for `nix`, see [The sandbox of nix](#the-sandbox-of-nix).                                  |
-| `nix_bwrap_args`       | the default sandbox | Bubblewrap arguments for `nix`, see [The sandbox of nix](#the-sandbox-of-nix).                                          |
-| `nix_bwrap_args_extra` | blank               | Arguments added after `nix_bwrap_args`, see [The sandbox of nix](#the-sandbox-of-nix).                                  |
-| `commands`             | empty, any command  | List of command file names, see [Sandboxing](#sandboxing).                                                              |
-| `allow_fod`            | `false`             | Let `nix` build fixed-output derivations, see [Fixed-output derivations](#fixed-output-derivations).                    |
-| `pre_build_hook`       | blank               | Absolute path of `mcp-nix-hook`, which the Nix package sets, see [Fixed-output derivations](#fixed-output-derivations). |
-| `root`                 | blank               | Directory of the tools, see [Environment](#environment). Blank is the working directory of the server.                  |
-| `bind_root`            | unset               | `read-only` or `read-write` binds the root into the sandbox, see [Environment](#environment).                           |
-| `log_limit`            | `100`               | Lines per `nix_log` page when the caller gives no limit.                                                                |
+| Key                         | Default             | Description                                                                                                             |
+| --------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `log_level`                 | `info`              | Lowest level of the events logged as JSON on stderr.                                                                    |
+| `bwrap_command`             | `bwrap`             | Command that runs bubblewrap for the programs, see [Sandboxing](#sandboxing).                                           |
+| `bwrap_args`                | the default sandbox | Bubblewrap arguments of the programs, see [Sandboxing](#sandboxing).                                                    |
+| `bwrap_args_extra`          | blank               | Arguments added after `bwrap_args`, see [Sandboxing](#sandboxing).                                                      |
+| `add_cuda_bwrap_args`       | `true`              | Add the arguments for the NVIDIA GPUs after `bwrap_args`, see [NVIDIA GPUs](#nvidia-gpus).                              |
+| `nix_bwrap_command`         | `bwrap`             | Command that runs bubblewrap for `nix`, see [The sandbox of nix](#the-sandbox-of-nix).                                  |
+| `nix_bwrap_args`            | the default sandbox | Bubblewrap arguments for `nix`, see [The sandbox of nix](#the-sandbox-of-nix).                                          |
+| `nix_bwrap_args_extra`      | blank               | Arguments added after `nix_bwrap_args`, see [The sandbox of nix](#the-sandbox-of-nix).                                  |
+| `commands`                  | empty, any command  | List of command file names, see [Sandboxing](#sandboxing).                                                              |
+| `allow_system_substituters` | `false`             | Download from the binary caches of the system, see [Binary caches](#binary-caches).                                     |
+| `substituters`              | empty               | Binary caches of your own, see [Binary caches](#binary-caches).                                                         |
+| `trusted_public_keys`       | empty               | Keys the caches of your own may sign with, see [Binary caches](#binary-caches).                                         |
+| `allow_fod`                 | `false`             | Let `nix` build fixed-output derivations, see [Fixed-output derivations](#fixed-output-derivations).                    |
+| `pre_build_hook`            | blank               | Absolute path of `mcp-nix-hook`, which the Nix package sets, see [Fixed-output derivations](#fixed-output-derivations). |
+| `root`                      | blank               | Directory of the tools, see [Environment](#environment). Blank is the working directory of the server.                  |
+| `bind_root`                 | unset               | `read-only` or `read-write` binds the root into the sandbox, see [Environment](#environment).                           |
+| `log_limit`                 | `100`               | Lines per `nix_log` page when the caller gives no limit.                                                                |
 
 Two commands print and exit instead of serving. `mcp-nix schema` prints the JSON
 schema of the settings. `mcp-nix config` prints the effective settings, which
@@ -288,6 +291,29 @@ first. Whatever is already in the nix store or a binary cache is used as usual.
 See [Tools](https://haras-unicorn.github.io/mcp-nix/tools.html) for what the
 hook decides.
 
+### Binary caches
+
+By default the tools download nothing from a binary cache. Everything that is
+not in the nix store is then built, and since sources are mostly fixed-output
+derivations, which the tools do not build, most packages that are not there yet
+fail. To use the caches your system is set up with:
+
+```toml
+allow_system_substituters = true
+```
+
+Or pick your own, with the keys they sign with:
+
+```toml
+substituters = ["https://cache.nixos.org"]
+trusted_public_keys = [
+  "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=",
+]
+```
+
+With both, your own are added to the ones of the system. In the environment the
+entries are separated by commas.
+
 ### The sandbox of nix
 
 Nix also fetches things while it evaluates, with no build in sight: a flake
@@ -353,11 +379,14 @@ configuration.
 - The experimental feature `recursive-nix` is off. It lets a builder start more
   builds from inside the build, and nothing shows that the hook covers them. The
   hook refuses a derivation that requires the feature, but keep it off anyway.
-- `accept-flake-config` is not `true` in any nix configuration. The tools refuse
-  it as a reference, but with it on, a flake that the caller wrote sets the
-  settings of nix, for example the binary caches to fetch from.
-- `substituters` and `trusted-public-keys` only list caches you trust, since the
-  daemon downloads from them for the caller.
+- Without the sandbox of `nix`, you have saved no trusted settings of flakes (in
+  `~/.local/share/nix/trusted-settings.json`). Nix applies them to any flake
+  with the same setting, also one the caller wrote. The tools accept no other
+  setting of a flake, see
+  [Tools](https://haras-unicorn.github.io/mcp-nix/tools.html).
+- With `allow_system_substituters`, the `substituters` and `trusted-public-keys`
+  of nix only list caches you trust, since the daemon downloads from them for
+  the caller. The same goes for the settings of the server with those names.
 - `/etc/nix` has no secrets. It is visible in the sandbox of `nix`, where
   evaluation can read it and show the result to the caller. The best known case
   is `access-tokens`, a setting of `nix.conf` with tokens for hosts like GitHub,

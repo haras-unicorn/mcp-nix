@@ -1,4 +1,5 @@
-//! The decision of the nix `pre-build-hook` that `mcp-nix-hook` runs.
+//! The nix `pre-build-hook`: [`check`] is all a program needs to be one, as
+//! `mcp-nix-hook` is.
 //!
 //! The builder of a fixed-output derivation has network access, and nix
 //! compares the hash only after the builder ran. So a caller that writes a
@@ -8,7 +9,7 @@
 //! does not build when the hook fails. Outputs that are in the store or come
 //! from a binary cache are not built, so the hook never sees them.
 //!
-//! The hook is told about a derivation by the output of `nix derivation show`.
+//! The hook learns about a derivation from the output of `nix derivation show`.
 //! [`verdict`] reads that output. It only allows a derivation it understood
 //! and found harmless, so anything unexpected is refused.
 //!
@@ -16,6 +17,7 @@
 //! the hook: `PreBuildHook`.
 
 use std::path::Path;
+use std::process::Command;
 
 use serde_json::{Map, Value};
 
@@ -67,6 +69,68 @@ pub enum Refusal {
   /// lists.
   #[error("it requires the system feature {0}")]
   PrivilegedFeature(&'static str),
+}
+
+/// Why the hook does not let a derivation be built.
+#[derive(Debug, thiserror::Error)]
+pub enum HookError {
+  /// The hook was run without a derivation to look at.
+  #[error("nix gave no derivation")]
+  NoDerivation,
+  /// `nix` could not be run.
+  #[error("failed to run nix: {0}")]
+  Spawn(#[source] std::io::Error),
+  /// `nix derivation show` exited with a non-zero status.
+  #[error("nix derivation show failed: {stderr}")]
+  Show {
+    /// The standard error output of the `nix` command.
+    stderr: String,
+  },
+  /// The derivation is one that must not be built.
+  #[error(transparent)]
+  Refused(#[from] Refusal),
+}
+
+/// Decide whether nix may build a derivation, given the first argument nix runs
+/// its `pre-build-hook` with, which is the derivation file.
+///
+/// A program of your own that calls this is a hook, to give to
+/// [`BuildGuard::pre_build_hook`](crate::BuildGuard::pre_build_hook). The nix
+/// daemon runs it, usually as root, so keep it where the programs of a sandbox
+/// cannot write, and have `nix` on the `PATH` of the daemon.
+///
+/// # Errors
+///
+/// The derivation must not be built, or that could not be found out. Either way
+/// the hook has to fail.
+///
+/// ```no_run
+/// use mcp_nix::hook::{HookError, check};
+///
+/// fn main() -> Result<(), HookError> {
+///   check(std::env::args().nth(1))
+/// }
+/// ```
+pub fn check(derivation: Option<String>) -> Result<(), HookError> {
+  let derivation = derivation.ok_or(HookError::NoDerivation)?;
+  // The daemon that runs the hook may not have `nix-command` enabled.
+  let output = Command::new("nix")
+    .args([
+      "--extra-experimental-features",
+      "nix-command",
+      "derivation",
+      "show",
+      &derivation,
+    ])
+    .output()
+    .map_err(HookError::Spawn)?;
+  if !output.status.success() {
+    return Err(HookError::Show {
+      stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
+    });
+  }
+
+  Ok(verdict(&output.stdout)?)
 }
 
 /// Decide from the output of `nix derivation show` whether the derivations in
@@ -295,6 +359,11 @@ mod tests {
       r#"{{"derivations":{{"abc-t.drv":{{"outputs":{{"out":{output}}},"env":{env}}}}},"version":4}}"#
     )
     .into_bytes()
+  }
+
+  #[test]
+  fn a_hook_without_a_derivation_refuses() {
+    assert!(matches!(check(None), Err(HookError::NoDerivation)));
   }
 
   #[test]
