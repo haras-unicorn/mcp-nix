@@ -177,6 +177,8 @@
             "iterdir"
             "nixpak"
             "Pgid"
+            "unsetenv"
+            "replacen"
           ];
         };
 

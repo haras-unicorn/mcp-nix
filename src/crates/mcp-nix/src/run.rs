@@ -17,6 +17,12 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     .guard
     .verify()
     .context("the build guard is not going to work")?;
+  if parse_sandbox_args(&config.nix_bwrap_args).is_none() {
+    tracing::warn!(
+      "nix runs without its sandbox, so it can see the flake settings you \
+       saved as trusted and applies them to any flake"
+    );
+  }
   tracing::info!(
     sandboxed = settings.sandbox.is_some(),
     allowed_commands = settings.allowed_commands.len(),
