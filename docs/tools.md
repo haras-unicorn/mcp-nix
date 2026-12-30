@@ -81,7 +81,9 @@ So the `nix` commands of the tools run in a bubblewrap sandbox without network
 whatever is missing fails: a human fetches it first, just like a fixed-output
 derivation. The daemon does the building, with the hook, and downloads cached
 outputs, and its socket is the one thing that the sandbox lets through. The
-server adds the working directory of the command, read-only.
+server adds the working directory of the command, read-only. That directory
+cannot be `/`, because binding it would undo the sandbox, so start the server in
+a project directory or set `root`.
 
 A `nix` without network turns substitution (downloading from a binary cache) off
 for itself and for the daemon, so the server turns it back on for every

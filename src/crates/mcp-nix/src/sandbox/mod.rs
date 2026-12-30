@@ -67,6 +67,13 @@ pub enum SandboxError {
     /// The program as it was given.
     program: String,
   },
+  /// `nix` was to run in `/`, which its sandbox cannot bind: that would cover
+  /// its own `/tmp`, `/proc` and `/dev` and show it the whole filesystem.
+  #[error(
+    "the sandbox of nix cannot run in /: start in a project directory or set \
+     `root`"
+  )]
+  FilesystemRoot,
   /// There was no command to run.
   #[error("there is no command to run")]
   EmptyCommand,
