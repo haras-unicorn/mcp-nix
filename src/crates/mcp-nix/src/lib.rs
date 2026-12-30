@@ -5,8 +5,9 @@ mod sandbox;
 mod server;
 
 pub use nix::{
-  BuildGuard, CheckOptions, LogOptions, NixError, build_package, check_flake,
-  develop, develop_command, fetch_log, hook, package_command, run_package,
+  BuildGuard, CheckOptions, LogOptions, NixError, Substituters, build_package,
+  check_flake, develop, develop_command, fetch_log, hook, package_command,
+  run_package,
 };
 pub use sandbox::{
   BindRoot, DEFAULT_BWRAP_COMMAND, DEFAULT_CUDA_SANDBOX_ARGS,
@@ -24,6 +25,6 @@ pub use server::{
 pub mod prelude {
   pub use crate::{
     BuildGuard, CheckOptions, LogOptions, NixError, NixServer, RunOptions,
-    SandboxError, ServerSettings,
+    SandboxError, ServerSettings, Substituters,
   };
 }

@@ -13,6 +13,7 @@
 )]
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process;
 
@@ -397,6 +398,85 @@ pub fn build_flake_package(flake: &TempFlake) -> String {
     .next()
     .expect("nix build produced no output")
     .to_string()
+}
+
+/// A package that was built and then moved to a binary cache.
+pub struct CachedPackage {
+  /// Where it was in the store, and belongs.
+  pub store_path: String,
+  /// What the build wrote to it.
+  pub contents: String,
+}
+
+/// Build the default package of the flake with plain nix, copy it to the
+/// binary cache and delete it from the store, so that it is only there.
+pub fn move_to_cache(flake: &TempFlake, cache_url: &str) -> CachedPackage {
+  let store_path = build_flake_package(flake);
+  let contents = read_store_file(&store_path);
+  run_nix(&["copy", "--to", cache_url, &store_path], "");
+  run_nix(&["store", "delete", &store_path], "");
+  CachedPackage {
+    store_path,
+    contents,
+  }
+}
+
+/// The contents of a file in the store, which is not at its path when the
+/// store of the tests is somewhere else.
+pub fn read_store_file(store_path: &str) -> String {
+  run_nix(&["store", "cat", store_path], "")
+}
+
+/// A new key to sign a binary cache with: the secret one and the public one.
+pub fn signing_key() -> (String, String) {
+  let secret = run_nix(
+    &["key", "generate-secret", "--key-name", "mcp-nix-test"],
+    "",
+  );
+  let public = run_nix(&["key", "convert-secret-to-public"], &secret);
+  (secret, public)
+}
+
+/// Run plain `nix` with the given arguments and input, which has to succeed,
+/// and return its output.
+fn run_nix(args: &[&str], input: &str) -> String {
+  let mut child = process::Command::new("nix")
+    .args(args)
+    .stdin(process::Stdio::piped())
+    .stdout(process::Stdio::piped())
+    .spawn()
+    .expect("failed to spawn nix");
+  child
+    .stdin
+    .take()
+    .unwrap()
+    .write_all(input.as_bytes())
+    .unwrap();
+  let output = child.wait_with_output().unwrap();
+  assert!(output.status.success(), "nix {args:?} failed");
+  String::from_utf8(output.stdout).unwrap().trim().to_string()
+}
+
+/// A flake whose package holds something else every time it is built, so that
+/// a download can be told from a build.
+pub fn random_flake() -> TempFlake {
+  TempFlake::new(
+    &r#"
+{
+  outputs = { self }: {
+    packages.x86_64-linux.default = derivation {
+      name = "mcp-nix-random-test-@unique@";
+      system = "x86_64-linux";
+      builder = "/bin/sh";
+      args = [ "-c"
+        "read -r random < /proc/sys/kernel/random/uuid; echo $random > $out"
+      ];
+    };
+  };
+}
+"#
+    .replace("@unique@", &unique_suffix()),
+  )
 }
 
 /// Whether the build log of a freshly built store path can be retrieved with

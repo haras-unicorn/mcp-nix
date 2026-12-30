@@ -5,6 +5,7 @@ use std::process::{Command, Output};
 use super::NixError;
 use super::hook::PreBuildHook;
 use super::sandbox::NixSandbox;
+use super::substituters::Substituters;
 
 /// The experimental features of nix that the tools need.
 const FEATURES: &str = "nix-command flakes";
@@ -17,12 +18,6 @@ const FEATURES_FLAG: &str = "--extra-experimental-features";
 /// has to be found in the registry of the system or the user.
 const REGISTRY_FLAGS: [&str; 3] = ["--option", "flake-registry", ""];
 
-/// Nix turns substitution off when it has no network, which it never has in
-/// its sandbox, and passes that on to the daemon. The daemon is the one that
-/// downloads, so substitution is turned back on. This also overrides a user who
-/// turned it off, because a `nix` without network cannot tell the two apart.
-const SUBSTITUTE_FLAGS: [&str; 3] = ["--option", "substitute", "true"];
-
 /// How the `nix` commands of the server are kept from building what they must
 /// not, and from reaching the network: the pre-build hook for the builds, see
 /// [`super::hook`], and a sandbox for the `nix` command itself, which does
@@ -33,6 +28,7 @@ pub struct BuildGuard {
   pre_build_hook: Option<PreBuildHook>,
   sandbox: Option<NixSandbox>,
   directory: Option<String>,
+  substituters: Substituters,
 }
 
 impl BuildGuard {
@@ -42,6 +38,7 @@ impl BuildGuard {
       pre_build_hook: None,
       sandbox: None,
       directory: None,
+      substituters: Substituters::system(),
     }
   }
 
@@ -52,6 +49,7 @@ impl BuildGuard {
       pre_build_hook: Some(PreBuildHook::new(hook)),
       sandbox: None,
       directory: None,
+      substituters: Substituters::system(),
     }
   }
 
@@ -61,6 +59,25 @@ impl BuildGuard {
   pub fn in_directory(self, directory: impl Into<String>) -> Self {
     Self {
       directory: Some(directory.into()),
+      ..self
+    }
+  }
+
+  /// The same guard, with `nix` downloading from the given binary caches
+  /// only. Without it those are the ones of the nix settings.
+  ///
+  /// ```
+  /// use mcp_nix::{BuildGuard, Substituters};
+  ///
+  /// let guard = BuildGuard::unguarded().substituters(Substituters {
+  ///   allow_system: false,
+  ///   substituters: Vec::new(),
+  ///   trusted_public_keys: Vec::new(),
+  /// });
+  /// ```
+  pub fn substituters(self, substituters: Substituters) -> Self {
+    Self {
+      substituters,
       ..self
     }
   }
@@ -160,8 +177,8 @@ impl BuildGuard {
     let mut flags = [FEATURES_FLAG, FEATURES].map(str::to_string).to_vec();
     if self.sandbox.is_some() {
       flags.extend(REGISTRY_FLAGS.map(str::to_string));
-      flags.extend(SUBSTITUTE_FLAGS.map(str::to_string));
     }
+    flags.extend(self.substituters.nix_args(self.sandbox.is_some()));
     if let Some(hook) = &self.pre_build_hook {
       flags.extend(hook.nix_args());
     }

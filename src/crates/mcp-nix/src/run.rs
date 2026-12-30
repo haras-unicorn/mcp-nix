@@ -92,7 +92,14 @@ fn guard(config: &Config, root: &Path) -> anyhow::Result<BuildGuard> {
     BuildGuard::pre_build_hook(hook)
   };
 
-  let guard = guard.in_directory(root.to_string_lossy());
+  let guard =
+    guard
+      .in_directory(root.to_string_lossy())
+      .substituters(Substituters {
+        allow_system: config.allow_system_substituters,
+        substituters: config.substituters.clone(),
+        trusted_public_keys: config.trusted_public_keys.clone(),
+      });
 
   Ok(match parse_sandbox_args(&config.nix_bwrap_args) {
     Some(mut args) => {
@@ -123,6 +130,9 @@ mod tests {
       nix_bwrap_args_extra: String::new(),
       allow_fod: false,
       pre_build_hook: "/bin/hook".to_string(),
+      allow_system_substituters: true,
+      substituters: Vec::new(),
+      trusted_public_keys: Vec::new(),
       commands: Vec::new(),
       log_limit: 42,
       root: String::new(),
@@ -373,6 +383,28 @@ mod tests {
     assert_eq!(
       guard(&config, &root_dir()).unwrap(),
       BuildGuard::unguarded().in_directory(root_dir().to_string_lossy())
+    );
+  }
+
+  #[test]
+  fn the_substituter_settings_reach_the_guard() {
+    let config = Config {
+      allow_system_substituters: false,
+      substituters: vec!["https://a".to_string()],
+      trusted_public_keys: vec!["a:key".to_string()],
+      nix_bwrap_args: String::new(),
+      ..config("")
+    };
+
+    assert_eq!(
+      guard(&config, &root_dir()).unwrap(),
+      BuildGuard::pre_build_hook("/bin/hook")
+        .in_directory(root_dir().to_string_lossy())
+        .substituters(Substituters {
+          allow_system: false,
+          substituters: vec!["https://a".to_string()],
+          trusted_public_keys: vec!["a:key".to_string()],
+        })
     );
   }
 

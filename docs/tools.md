@@ -85,17 +85,34 @@ server adds the working directory of the command, read-only. That directory
 cannot be `/`, because binding it would undo the sandbox, so start the server in
 a project directory or set `root`.
 
-A `nix` without network turns substitution (downloading from a binary cache) off
-for itself and for the daemon, so the server turns it back on for every
-sandboxed command. This also overrides `substitute = false` in your Nix
-settings. To download nothing, set `substituters` to an empty value instead.
-
 The server runs `nix --version` in the sandbox when it starts and does not start
 if that fails. The tests pin down the limit: a flake input that has to be
 downloaded from a server on the loopback interface never connects.
 
 If `nix_bwrap_args` is blank, or gives `nix` the network, this section no longer
 holds. See the README for the other limits of the default.
+
+## Binary caches
+
+By default the tools download nothing from a binary cache, so whatever is not in
+the store is built, and a fixed-output derivation is refused. Three settings say
+what may be downloaded:
+
+- `allow_system_substituters` (default `false`) uses the `substituters` and
+  `trusted-public-keys` of your Nix settings;
+- `substituters` (default empty) lists caches of your own;
+- `trusted_public_keys` (default empty) lists the keys those may sign with.
+
+With `allow_system_substituters` your own caches and keys are added to the ones
+of the system. Without it they are the only ones, so a signed cache needs its
+key here, also `cache.nixos.org`.
+
+The nix daemon takes new caches and keys from a trusted user only, which the
+server needs to be anyway unless `allow_fod` is set.
+
+A `nix` without network turns substitution off for itself and for the daemon, so
+the server turns it back on in the sandbox when there is a cache to use. This
+also overrides `substitute = false` in your Nix settings.
 
 ## References and working directories
 
