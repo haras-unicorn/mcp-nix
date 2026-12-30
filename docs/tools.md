@@ -83,6 +83,11 @@ derivation. The daemon does the building, with the hook, and downloads cached
 outputs, and its socket is the one thing that the sandbox lets through. The
 server adds the working directory of the command, read-only.
 
+A `nix` without network turns substitution (downloading from a binary cache) off
+for itself and for the daemon, so the server turns it back on for every
+sandboxed command. This also overrides `substitute = false` in your Nix
+settings. To download nothing, set `substituters` to an empty value instead.
+
 The server runs `nix --version` in the sandbox when it starts and does not start
 if that fails. The tests pin down the limit: a flake input that has to be
 downloaded from a server on the loopback interface never connects.

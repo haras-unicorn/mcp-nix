@@ -17,6 +17,12 @@ const FEATURES_FLAG: &str = "--extra-experimental-features";
 /// has to be found in the registry of the system or the user.
 const REGISTRY_FLAGS: [&str; 3] = ["--option", "flake-registry", ""];
 
+/// Nix turns substitution off when it has no network, which it never has in
+/// its sandbox, and passes that on to the daemon. The daemon is the one that
+/// downloads, so substitution is turned back on. This also overrides a user who
+/// turned it off, because a `nix` without network cannot tell the two apart.
+const SUBSTITUTE_FLAGS: [&str; 3] = ["--option", "substitute", "true"];
+
 /// How the `nix` commands of the server are kept from building what they must
 /// not, and from reaching the network: the pre-build hook for the builds, see
 /// [`super::hook`], and a sandbox for the `nix` command itself, which does
@@ -154,6 +160,7 @@ impl BuildGuard {
     let mut flags = [FEATURES_FLAG, FEATURES].map(str::to_string).to_vec();
     if self.sandbox.is_some() {
       flags.extend(REGISTRY_FLAGS.map(str::to_string));
+      flags.extend(SUBSTITUTE_FLAGS.map(str::to_string));
     }
     if let Some(hook) = &self.pre_build_hook {
       flags.extend(hook.nix_args());
@@ -191,7 +198,7 @@ mod tests {
   }
 
   #[test]
-  fn a_sandboxed_command_gets_no_global_flake_registry() {
+  fn a_sandboxed_command_gets_substitution_and_no_global_flake_registry() {
     let guard =
       BuildGuard::unguarded().sandboxed(vec!["bwrap".to_string()], vec![]);
 
@@ -202,7 +209,10 @@ mod tests {
         "nix-command flakes",
         "--option",
         "flake-registry",
-        ""
+        "",
+        "--option",
+        "substitute",
+        "true"
       ]
     );
   }

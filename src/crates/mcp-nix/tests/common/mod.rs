@@ -279,6 +279,12 @@ pub fn guard() -> BuildGuard {
 /// the hook itself. The flakes of the tests, and the store of the tests in
 /// `nix flake check`, are in the temporary directory.
 pub fn sandboxed_guard() -> Option<BuildGuard> {
+  sandboxed_guard_with(&[])
+}
+
+/// The guard of [`sandboxed_guard`], with more bubblewrap arguments after the
+/// others.
+pub fn sandboxed_guard_with(more_args: &[&str]) -> Option<BuildGuard> {
   if !bwrap_usable() {
     return None;
   }
@@ -304,6 +310,7 @@ pub fn sandboxed_guard() -> Option<BuildGuard> {
     args.extend([flag.to_string(), path.clone(), path]);
   }
   args.extend(["--setenv".to_string(), "NIX_REMOTE".to_string(), store]);
+  args.extend(more_args.iter().map(|arg| arg.to_string()));
 
   Some(guard().sandboxed(
     mcp_nix::parse_bwrap_command(mcp_nix::DEFAULT_BWRAP_COMMAND),

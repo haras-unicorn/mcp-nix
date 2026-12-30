@@ -1,5 +1,10 @@
 //! Integration tests of building packages with a real nix.
 
+#![allow(
+  clippy::expect_used,
+  reason = "helpers of tests fail by panicking, like the tests"
+)]
+
 mod common;
 
 use common::{
@@ -42,6 +47,33 @@ fn build_package_builds_in_the_nix_sandbox() {
     store_path.starts_with("/nix/store/"),
     "expected a store path, got: {store_path}"
   );
+}
+
+/// The package is a fixed-output derivation, so building it instead of
+/// downloading it is refused by the hook.
+#[test]
+fn build_package_downloads_from_a_binary_cache_in_the_nix_sandbox() {
+  assert_nix_builds();
+  let cache = TempFlake::new("");
+  let cache_url = format!("file://{}/cache?trusted=true", cache.dir.display());
+  let config = format!(
+    "{}\nsubstituters = {cache_url}",
+    std::env::var("NIX_CONFIG").unwrap_or_default()
+  );
+  let Some(guard) =
+    common::sandboxed_guard_with(&["--setenv", "NIX_CONFIG", &config])
+  else {
+    return;
+  };
+  let flake = fixed_output_flake();
+  let cached_path = build_flake_package(&flake);
+  nix(&["copy", "--to", &cache_url, &cached_path]);
+  nix(&["store", "delete", &cached_path]);
+  let package_ref = format!("{}#default", flake.dir.display());
+
+  let store_path = mcp_nix::build_package(&guard, &package_ref, false).unwrap();
+
+  assert_eq!(store_path, cached_path);
 }
 
 #[test]
@@ -183,4 +215,12 @@ fn build_package_returns_error_for_bad_reference() {
       "unexpected error: {error}"
     );
   });
+}
+
+/// Run plain `nix` with the given arguments, which has to succeed.
+fn nix(args: &[&str]) {
+  let status = std::process::Command::new("nix").args(args).status();
+  let status = status.expect("failed to spawn nix");
+
+  assert!(status.success(), "nix {args:?} failed");
 }
