@@ -1,10 +1,5 @@
 //! Integration tests of building packages with a real nix.
 
-#![allow(
-  clippy::expect_used,
-  reason = "helpers of tests fail by panicking, like the tests"
-)]
-
 mod common;
 
 use common::{
@@ -64,6 +59,10 @@ fn build_package_downloads_from_a_binary_cache_in_the_nix_sandbox() {
     common::sandboxed_guard_with(&["--setenv", "NIX_CONFIG", &config])
   else {
     return;
+  };
+  let nix = |args: &[&str]| {
+    let status = std::process::Command::new("nix").args(args).status();
+    assert!(status.unwrap().success(), "nix {args:?} failed");
   };
   let flake = fixed_output_flake();
   let cached_path = build_flake_package(&flake);
@@ -215,12 +214,4 @@ fn build_package_returns_error_for_bad_reference() {
       "unexpected error: {error}"
     );
   });
-}
-
-/// Run plain `nix` with the given arguments, which has to succeed.
-fn nix(args: &[&str]) {
-  let status = std::process::Command::new("nix").args(args).status();
-  let status = status.expect("failed to spawn nix");
-
-  assert!(status.success(), "nix {args:?} failed");
 }
