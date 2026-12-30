@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/haras-unicorn/mcp-nix/compare/v0.3.0...v0.4.0) - 2026-12-30
+
+### Added
+
+- [**breaking**] choose binary caches, and refuse to run nix in / ([#38](https://github.com/haras-unicorn/mcp-nix/pull/38))
+
 ## [0.3.0](https://github.com/haras-unicorn/mcp-nix/compare/v0.2.2...v0.3.0) - 2026-12-29
 
 ### Added
